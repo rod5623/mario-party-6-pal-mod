@@ -37,9 +37,35 @@ def test_table_constants():
     assert SECTION_SLOT == 15
 
 
-def test_table_capacity_below_section15_caves():
-    # patching-guide.md section 8: the first section-15 cave is at NEW_BASE + 0x2F00, so the
-    # table holds at most 97 slots (indices 0-95 plus the terminator).
-    first_cave = 0x2F00
-    assert 97 * ENTRY_SIZE == 0x2EFC <= first_cave
-    assert 98 * ENTRY_SIZE > first_cave
+def test_sections_follow_each_other():
+    """Section 15 ends where section 16 starts (0x802F7DA0); section 20 starts where section 19 ends."""
+    assert minigames.CAVE_END == 0x802F7DA0
+    assert minigames.TABLES_BASE == 0x802FB1A0
+    assert minigames.TABLES_END == minigames.TABLES_BASE + minigames.TABLES_SIZE
+
+
+def test_table_capacity():
+    """Room for the MP7 and MP5 batches (about 48 entries after the 89 in use), and every index fits a byte."""
+    assert minigames.MG_ROWS * ENTRY_SIZE <= minigames.TABLE_REGION
+    assert minigames.MG_MAX_ENTRIES >= 89 + 48
+    assert minigames.MG_MAX_ENTRIES < 0xFF
+
+
+def test_section_20_regions_do_not_overlap():
+    regions = [(NEW_BASE, NEW_END), (minigames.OVERLAY_TABLE, minigames.OVERLAY_TABLE + 8 * minigames.OVERLAY_SLOTS),
+               (minigames.DATA_DIR_TABLE, minigames.DATA_DIR_TABLE + 8 * minigames.DATA_DIR_SLOTS),
+               (minigames.STRING_POOL, minigames.STRING_POOL_END),
+               (minigames.TABLES_CAVES, minigames.TABLES_END)]
+    for (_, end), (start, _) in zip(regions, regions[1:]):
+        assert end <= start
+    assert regions[-1][1] <= minigames.TABLES_END
+
+
+def test_table_moved_needs_both_sections():
+    dol = bytearray(0x100)
+    struct.pack_into(">2I", dol, 0x48 + 4 * SECTION_SLOT, minigames.CAVE_BASE, 0)
+    struct.pack_into(">I", dol, 0x90 + 4 * SECTION_SLOT, minigames.CAVE_SIZE)
+    assert not minigames.table_moved(dol)       # a build from before section 20
+    struct.pack_into(">I", dol, 0x48 + 4 * minigames.TABLES_SLOT, minigames.TABLES_BASE)
+    struct.pack_into(">I", dol, 0x90 + 4 * minigames.TABLES_SLOT, minigames.TABLES_SIZE)
+    assert minigames.table_moved(dol)

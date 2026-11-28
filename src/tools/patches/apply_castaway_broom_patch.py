@@ -39,7 +39,7 @@ from tools.lib.paths import GAME_DATA as DATA_DIR, BACKUPS as BACKUP_DIR
 from tools.patches.apply_castaway_wheel_patch import DEAD_END
 from tools.lib.boards import flag_offset
 from tools.lib.ppc import prologue, epilogue
-from tools.lib.minigames import NEW_BASE, OLD_BASE, SECTION_SLOT
+from tools.lib.minigames import NEW_BASE, OLD_BASE, table_moved
 from tools.lib.paths import MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR, REL_DIR, REL_ORIG
 from tools.patches.apply_star_shuffle_bet_patch import edit_bank
 from tools.lib.messages import encode, record
@@ -615,7 +615,7 @@ def build_spark():
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    if struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0] != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first: the old MgDataTbl is only free code space once it is relocated")
     if CAVE_SPARK < boo.CAVE_COPY + 0x460 or CAVE_END > DEAD_END:
         raise RuntimeError("cave overlaps the Boo-house code or runs past the dead MgDataTbl")

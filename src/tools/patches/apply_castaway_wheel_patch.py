@@ -30,7 +30,7 @@ from tools.patches import apply_wheel_of_fortune_patch as wheel
 from tools.lib import mpdata
 from tools.lib.paths import BUILD, DOL, ROOT
 from tools.lib.dol import dol_offset
-from tools.lib.minigames import NEW_BASE, OLD_BASE, SECTION_SLOT
+from tools.lib.minigames import NEW_BASE, OLD_BASE, table_moved
 from tools.lib.paths import MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR, REL_DIR, REL_ORIG
 from tools.patches.apply_star_shuffle_bet_patch import edit_bank
 from tools.lib.messages import encode, record
@@ -580,8 +580,7 @@ def build_data():
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    section = struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0]
-    if section != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first: the old MgDataTbl is only free code space once it is relocated")
     if CAVE_SHOW < wheel_end() or OUTCOME_END > DEAD_END:
         raise RuntimeError("cave overlaps the Luck Wheel code or runs past the dead MgDataTbl")

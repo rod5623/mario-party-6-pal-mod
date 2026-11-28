@@ -7,9 +7,11 @@ HuDataInit counts it at start-up (DataDirMax), OSPanics if a listed file is miss
 disc entry in the table's second word, so a moved, longer table needs nothing else. Inserting would
 renumber waluigi...yoshimot (242-260), so w07 is appended:
   * DOL section 19 in free text slot 3 at 0x802FA1A0, right after section 18 (clone_board, pagoda_peak):
-      0x802FA1A0  "data/w07.bin"
-      0x802FA1C0  the 261 vanilla entries, {path, -1} for dir 261, the vanilla terminator (to 0x802FA9F8)
-    the rest (to 0x802FB1A0) is free. The OSSetArenaLo clamp is raised to the section's end.
+    0x802FA1A0 holds "data/w07.bin". 0x802FA1C0-0x802FAA00 is free (the dir table's first home). The
+    OSSetArenaLo clamp is raised to the section's end (mgtable_move's section 20 is higher, so it stays).
+  * The table itself goes to section 20's dir region (tools.lib.minigames.DATA_DIR_TABLE, 0x803009A0,
+    DATA_DIR_SLOTS rows): the 261 vanilla entries, {path, -1} for dir 261, the vanilla terminator. Later
+    steps append their dirs from 262 by replacing the terminator; a re-run keeps those rows.
   * Every access to it is re-pointed; the vanilla table stays where it was, unused:
       - three lis/addi pairs on the table's own address (HuDataInit and two dir lookups): 0x80007688,
         0x800084A4, 0x80008BC4;
@@ -102,7 +104,8 @@ the 11 <char>mot.bin, files/dll/w07dll.rel, mdpresultdll.rel and files/mess/mess
 else the original; edits of existing banks work either side of this one). Deploy w07.bin to root/data/
 together with the DOL: the DOL panics at start-up if the disc has no data/w07.bin, and only build_iso keeps
 new files. Reads MP7 from src/orig/GP7P01/ or GP7P01.iso (tools.lib.mp7). Needs build/GP6P01/main.elf (from
-ninja) and the Close Call toolchain to build the REL. Run after pagoda_peak (needs section 18). Idempotent.
+ninja) and the Close Call toolchain to build the REL. Run after pagoda_peak (needs section 18) and mgtable_move
+(section 20). Idempotent.
 Status: confirmed in Dolphin (2026-11-25) with pagoda_stub and clone_board_menu: the game boots and Pagoda Peak
 plays as before from w07.bin; its text from bank 0x4B checked on a sample of lines. Snowflake Lake on its
 vanilla archives and bank not yet replayed. The REL and the motions moving from pagoda_stub into this step
@@ -117,6 +120,7 @@ from PIL import Image
 from tools.lib import mp7, mpdata
 from tools.lib.board_tables import BOARD_NO_READS, NEW_BOARD_NO, clrlwi27
 from tools.lib.dol import dol_offset, encode_branch, replace_bytes
+from tools.lib.minigames import DATA_DIR_SLOTS, DATA_DIR_TABLE, table_moved
 from tools.lib import messages
 from tools.lib.messages import edit_bank, set_bank
 from tools.lib.paths import DATA_ORIG, DATA_OUT, DOL, MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR, REL_DIR
@@ -138,8 +142,9 @@ PATH = b"data/w07.bin"
 DIR_TABLE = 0x8021BEF0
 DIR_COUNT = 261                 # vanilla entries; w07 becomes dir 261
 DIR_NO = DIR_COUNT
-NEW_TABLE = CODE_BASE + 0x20
+NEW_TABLE = DATA_DIR_TABLE      # section 20 (mgtable_move)
 NEW_TABLE_END = NEW_TABLE + 8 * (DIR_COUNT + 2)
+assert DIR_COUNT + 2 <= DATA_DIR_SLOTS
 DIR_REFERENCES = (0x80007688, 0x800084A4, 0x80008BC4)   # lis, then addi at +4
 POOL_OFFSET = 0x1168            # DIR_TABLE - 0x8021AD88, the base data.c keeps in a register
 # addi r3,rB,0x1168 at each address, then addi r0,r4,4 and lwzx r3,r3,r0 (rB per site)
@@ -189,7 +194,7 @@ COM_CODE_NONE = 0x20
 # MP7's CPU row for the Cannon (MP7 orb 5), its first 11 characters (MP6's 11, same order)
 CANNON_COM_CHANCES = (30, 30, 10, 50, 10, 30, 10, 10, 50, 10, 50)
 ORB_EVENT_EMPTY = (0, 0, 0, 0, 0, 0xFFFFFFFF, 0)
-assert NEW_TABLE_END <= NEW_ORB_TABLE and NEW_ORB_TABLE_END <= LABEL_STUB and LABEL_STUB + 0x20 <= CANNON_HOOKS
+assert PATH_ADDR + 0x20 <= NEW_ORB_TABLE and NEW_ORB_TABLE_END <= LABEL_STUB and LABEL_STUB + 0x20 <= CANNON_HOOKS
 assert CANNON_HOOKS + 12 <= CANNON_EXEC_STUB and CANNON_KILL_STUB + 0x18 <= NEW_COM_TABLE
 assert CANNON_COM_STUB + 0x24 <= CODE_END
 
@@ -382,18 +387,33 @@ def add_section(dol):
         print(f"OSSetArenaLo now clamps ArenaLo to >= {CODE_END:#010x}")
 
 
-def section_blob(dol):
-    """The path string and the moved table, built from the vanilla table (which stays unchanged in `dol`)."""
+def dir_rows(dol):
+    """The moved table's first rows, built from the vanilla table (which stays unchanged in `dol`): the 261
+    vanilla entries, then {PATH_ADDR, -1} for dir 261. The terminator follows them (write_dir_table)."""
     start = dol_offset(dol, DIR_TABLE)
     entries = [struct.unpack_from(">Ii", dol, start + 8 * i) for i in range(DIR_COUNT + 1)]
     if any(path == 0 or num != -1 for path, num in entries[:-1]) or entries[-1][0] != 0:
         raise RuntimeError(f"Unexpected data dir table at {DIR_TABLE:#010x}")
-    blob = PATH.ljust(NEW_TABLE - PATH_ADDR, b"\0")
-    blob += bytes(dol[start:start + 8 * DIR_COUNT])
-    blob += struct.pack(">Ii", PATH_ADDR, -1)
-    blob += bytes(dol[start + 8 * DIR_COUNT:start + 8 * (DIR_COUNT + 1)])
-    assert len(blob) == NEW_TABLE_END - PATH_ADDR
-    return blob
+    return bytes(dol[start:start + 8 * DIR_COUNT]) + struct.pack(">Ii", PATH_ADDR, -1)
+
+
+def write_dir_table(dol):
+    """Write the path string and the moved table. Rows from 262 on belong to later steps: the terminator is only
+    written into an empty row 262, so a re-run keeps their entries."""
+    path = dol_offset(dol, PATH_ADDR)
+    blob = PATH.ljust(0x20, b"\0")
+    if bytes(dol[path:path + 0x20]) not in (bytes(0x20), blob):
+        raise RuntimeError(f"Section 19 at {PATH_ADDR:#010x} holds unexpected bytes")
+    dol[path:path + 0x20] = blob
+    rows = dir_rows(dol)
+    start = dol_offset(dol, NEW_TABLE)
+    if bytes(dol[start:start + len(rows)]) not in (bytes(len(rows)), rows):
+        raise RuntimeError(f"Section 20 at {NEW_TABLE:#010x} (data dir table) holds unexpected bytes")
+    dol[start:start + len(rows)] = rows
+    vanilla_end = dol_offset(dol, DIR_TABLE) + 8 * DIR_COUNT
+    tail = start + len(rows)
+    if bytes(dol[tail:tail + 8]) == bytes(8):
+        dol[tail:tail + 8] = dol[vanilla_end:vanilla_end + 8]
 
 
 def repoint(dol, lis_address, old=DIR_TABLE, new=NEW_TABLE):
@@ -510,12 +530,10 @@ def write_new(dol, address, blob, what):
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
+    if not table_moved(dol):
+        raise SystemExit("Run apply_mgtable_move_patch.py first: the data dir table moves into its section 20")
     add_section(dol)
-    blob = section_blob(dol)
-    start = dol_offset(dol, PATH_ADDR)
-    if bytes(dol[start:start + len(blob)]) not in (b"\0" * len(blob), blob):
-        raise RuntimeError(f"Section 19 at {PATH_ADDR:#010x} holds unexpected bytes")
-    dol[start:start + len(blob)] = blob
+    write_dir_table(dol)
     for site in DIR_REFERENCES:
         repoint(dol, site)
     for site, (original, patched) in base_read_words().items():

@@ -65,6 +65,20 @@ def anm_image(blob, bmp):
 
 def build(board_dir, instpic_path, preview_dir=None):
     """Return the list of new thumbnail payloads, ordered (m604 day, m604 night, m615 day, ...)."""
+    pics, pic_offsets = m.read_archive(instpic_path)
+    pictures = [m.read_file(pics, pic_offsets, index) for game in GAME_ORDER for index in INSTPIC[game]]
+    payloads, images = thumbnails(board_dir, pictures)
+    if preview_dir:
+        sheet = Image.new("RGBA", (136 * 4, 136 * 2), (60, 60, 60, 255))
+        for k, im in enumerate(images):
+            sheet.alpha_composite(im, ((k % 4) * 136, (k // 4) * 136))
+        sheet.save(preview_dir / "new_thumbnails.png")
+    return payloads
+
+
+def thumbnails(board_dir, pictures):
+    """(payloads, preview images): one thumbnail per instruction picture (an instpic.bin file's bytes), in the
+    frame of board.bin's file FRAME_FILE."""
     board, board_offsets = m.read_archive(board_dir / "board.bin")
     templates = []
     for i in range(0x9E, 0xA6):
@@ -79,27 +93,18 @@ def build(board_dir, instpic_path, preview_dir=None):
     def block_in_opening(bx, by):
         return any(mask_px[bx * 4 + x, by * 4 + y] for y in range(4) for x in range(4))
 
-    pics, pic_offsets = m.read_archive(instpic_path)
-    payloads = []
-    previews = []
-    for game in GAME_ORDER:
-        for index in INSTPIC[game]:
-            blob = m.read_file(pics, pic_offsets, index)
-            bmp = m.parse_anm(blob)["bmps"][0]
-            picture = anm_image(blob, bmp).convert("RGBA").resize((96, 96), Image.LANCZOS)
-            canvas = frame_img.copy()
-            layer = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-            layer.paste(picture, (16, 16))
-            canvas.paste(layer, (0, 0), mask)
-            data = m.encode_cmpr(canvas, keep=(raw, lambda bx, by: not block_in_opening(bx, by)))
-            assert len(data) == frame_bmp["size"]
-            payload = bytearray(frame_blob)
-            payload[frame_bmp["data_o"]:frame_bmp["data_o"] + frame_bmp["size"]] = data
-            payloads.append(bytes(payload))
-            previews.append((game, index, m.decode_cmpr(data, 128, 128)))
-    if preview_dir:
-        sheet = Image.new("RGBA", (136 * 4, 136 * 2), (60, 60, 60, 255))
-        for k, (_, _, im) in enumerate(previews):
-            sheet.alpha_composite(im, ((k % 4) * 136, (k // 4) * 136))
-        sheet.save(preview_dir / "new_thumbnails.png")
-    return payloads
+    payloads, previews = [], []
+    for blob in pictures:
+        bmp = m.parse_anm(blob)["bmps"][0]
+        picture = anm_image(blob, bmp).convert("RGBA").resize((96, 96), Image.LANCZOS)
+        canvas = frame_img.copy()
+        layer = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+        layer.paste(picture, (16, 16))
+        canvas.paste(layer, (0, 0), mask)
+        data = m.encode_cmpr(canvas, keep=(raw, lambda bx, by: not block_in_opening(bx, by)))
+        assert len(data) == frame_bmp["size"]
+        payload = bytearray(frame_blob)
+        payload[frame_bmp["data_o"]:frame_bmp["data_o"] + frame_bmp["size"]] = data
+        payloads.append(bytes(payload))
+        previews.append(m.decode_cmpr(data, 128, 128))
+    return payloads, previews

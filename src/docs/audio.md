@@ -40,6 +40,56 @@ Retail SHA-1s (GP6P01):
 
 `apply_sfx_patch.py` refuses any other `MP6_SND.msm`.
 
+## Mario Party 7 sound groups (`mp7_minigames`)
+
+Ported MP7 minigames bring their own sound effects: `tools.lib.minigame_port.write_sounds()` (run by `apply_mp7_minigames_patch`) copies each game's
+MP7 MusyX group (`games.Game.sound_group`) from `MP7_SND.msm` into `MP6_SND.msm` with `tools/audio/msm_groups.py`:
+
+- The group is appended as a new bank (group number 115 on), its samples to the sample data, and its MP7 sound
+  table entries to the sound table as new MP6 sound ids (from `0x92A`). The info chunk's bank and sound counts
+  follow.
+- MusyX knows groups, macros, samples and sfx by global ids, and MP7's overlap MP6's, so the copy is renumbered
+  above MP6's highest ids (group `0xBA`, macro `0x8D0`, sample `0x5FA`, sfx `0x97B`, layer `0x2A`). Layers and the
+  macro jumps (`goto`, `trap event`) are renumbered with them; unchecked macro opcodes (ones that could name a
+  table) and groups with tables or keymaps stop the step.
+- The game's sound shim maps the MP7 ids to the new MP6 ids, and a hook in `HuAudDllSndGrpSet` loads the group
+  for the game's overlay (`sndGrpTable` extension rows in section 20).
+- **At most 127 banks (`msm_groups.MAX_BANKS`):** the msm library keeps group numbers and the bank count in
+  signed bytes (its loaded-group slots, the base-group loader's range check at `0x8013FA1C`). 131 banks made the
+  game panic at boot (`DVDRead(): specified area is out of the file`). The copies first take the five MP6 banks
+  nothing loads (10, 11, 30, 31, 32: no `sndGrpTable` row, no direct load in the DOL or any vanilla REL, not in
+  the startup list; their few sounds are never heard), then 115 on: 16 games make 126 banks. Only one more group
+  fits.
+- **Bank swap (MP5, `Source.swap_sounds`):** the MP5 batch has 24 groups, so only its first game's group (m505,
+  bank 126) is a bank. Every later one is stored without a bank row (`msm_groups.Group.swapped`: data, samples and
+  sound table entries appended as usual) and shares bank 126. The DOL keeps each MP5 game's own 0x20-byte bank
+  entry in `SWAP_TABLE` (`{u16 overlay, u16 bank, entry}`, section 15 `+0x28C0`+). The swap games have **no
+  `SOUND_GROUPS` row** (that table has room for 21): when the overlay isn't in `SOUND_GROUPS`, the sound hook calls
+  `swap_routine` (`SWAP_CODE`), which finds the overlay in `SWAP_TABLE`, copies its entry over bank 126's row in the
+  msm library's bank table (`*(0x802D3938 + 0x3EC) + bank * 0x20`, read on every group load), sets `sndGroupBak`
+  (`r13 - 0x7258`, the last group `HuAudSndGrpSetSet` loaded) to -1 so the group reloads, and returns r29 = the
+  bank and r31 = one shared template row (`SWAP_TEMPLATE`, `+0x28A0`: the aux fields every port row had). An
+  overlay in neither table (boards) still gets MP6's m601 group. The load buffers are sized at boot from the largest bank
+  in the table, so `with_groups` refuses a swapped group bigger than the biggest bank (every MP5 group fits: the
+  largest MP5 samples are `0x85FE0` against MP6's `0x2B4560`). A sound plays only while its game's group is
+  loaded: each swapped group has its own MusyX id.
+- The bank table is restored from the original before each rebuild (`without_additions`), so the reused banks
+  come back if a game is removed.
+- The step rebuilds this from the `sfx` step's output (or the retail file) each run: what it appended last time is
+  cut off first (`msm_groups.without_additions`), so `sfx` must run before it and nothing else may resize the
+  archive.
+
+Character sounds in the ports use MP6's own sounds:
+
+- **Voices the games play** (`CharFXPlay(char, id)` with a Mario voice id): MP7's voice block keeps MP6's order,
+  so the sound shim maps MP7 `0x1FB + n` to MP6 `573 + n` (`MSM_SE_CHARVOICE(n)`) for n = 0..19
+  (`engine.MP7_CHAR_VOICES`). The samples are the same except +3, the hurt cry. MP6's player picks the character's own voice.
+- **Sounds MP6's engine plays by motion** (the win voice `CHARVOICE(4)` on mariomot.bin 6, dizzy `CHAR(19)` and the
+  birds on 21/22, the knock-off scream `CHARVOICE(9)` on 15/17, steps and dust on 1/2, ...): `charman.c`
+  `UpdateCharAnim` keys them on the motion number `CharMotionCreate` records, which is -1 for motions loaded
+  from `<char>.bin`, where the ports' MP7 motions live. A hook in `CharMotionCreate` gives those motions their
+  mariomot.bin number in the ports' overlays (`apply_mp7_minigames_patch` "Motion tags", code in `tools.lib.minigame_port.motion_hook`).
+
 ## Replaced samples
 
 The clips are recordings by the mod's authors and friends, stored as DSP in

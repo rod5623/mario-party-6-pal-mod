@@ -421,7 +421,7 @@ static void ChestPrize(s32 player, s16 standMasu, s32 prize)
     HuPrcSleep(18);
     mbPlayerMotionShiftSet(player, PLAYER_MOT_IDLE, 0.0f, KOOPA_MOT_SHIFT, KOOPA_MOT_LOOP);
     if (prize == 0) {
-        mbStarGetExec(player);
+        PagodaStarGet(player);
         PagodaSay(MES_STAR, -1);
     } else if (prize == 1) {
         char text[8];

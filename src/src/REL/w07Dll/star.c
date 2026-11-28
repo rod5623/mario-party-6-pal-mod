@@ -111,6 +111,14 @@ s32 PagodaStarPrice(void)
     return PRICE_STEP * (PRICE_LEVEL + 1);
 }
 
+/* mbStarGetExec fades the board music out for the Star jingle and leaves it off; the Star space's own event
+   starts it again afterwards, so every Pagoda Star hand-out does the same. */
+void PagodaStarGet(s32 player)
+{
+    mbStarGetExec(player);
+    mbMusBoardPlay();
+}
+
 static void PriceUp(void)
 {
     if (PRICE_LEVEL < PRICE_LEVELS - 1) {
@@ -281,7 +289,7 @@ static void StarSale(s32 player)
     PagodaSay(MES_TAKE, -1);
     PagodaKoopaMotion(KOOPA_MOT_GIVE, 0);
     mbCoinAddDispExec(player, -cost, 1, 0);
-    mbStarGetExec(player);
+    PagodaStarGet(player);
     PriceUp();
     PagodaKoopaMotion(KOOPA_MOT_TALK, KOOPA_MOT_LOOP);
     PagodaSay(MES_FAREWELL, player);

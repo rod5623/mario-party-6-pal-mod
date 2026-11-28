@@ -18,7 +18,7 @@ Paths are relative to `src/`. Addresses are PAL (GP6P01).
 | Board number | `GwSystem+8`, 5 bits, set by the board REL's `mbObjectSetup(n, ...)` | 11 | 12 (up to 31 fit) |
 | Board REL | overlay table `0x8022D404`, slot = the board select's DLL table entry | slot `0x70` → `dll/w07dll.rel` | slot `0x79` (the last unused stub); then the table has to move (one reference, `0x80005A10`) |
 | Sound group | `HuAudDllSndGrpSet` by overlay number | stub maps `0x70` → `0x7E` (Snowflake Lake's group 25) | another case in that stub |
-| Archive | data dir table (moved to section 19) | dir 261, `data/w07.bin`, day and night alike | dir 262, e.g. `data/w08.bin` (see section 2: the table has no room left in place) |
+| Archive | data dir table (moved to section 20, 384 slots) | dir 261, `data/w07.bin`, day and night alike | dir 262, e.g. `data/w08.bin`: replace the terminator row after dir 261 and put the path in section 20's string pool |
 | Text | one message bank | bank `0x4B` | bank `0x4C` |
 | Music | board music table (moved to section 18) | `MP6_Str.pdt` track 111 | track 112 |
 | Pause logo and name card | `logoFileTbl`, `telopFileTbl` (moved to section 18) | `board*.bin` file 189 | file 190 |
@@ -59,12 +59,12 @@ Pagoda Peak still plays the same.
   tables are sized for board 11 (`NEW_BOARD_NO + 1`) and packed back to back, with 0x140 bytes free after
   them (`0x802FA060`-`0x802FA1A0`). Board 12 needs one more entry in each, so they have to move again,
   into the new section.
-- **Section 19** (`apply_pagoda_board_patch.py`). The data dir table ends at `0x802FA9F8` and the orb
-  list table starts at `0x802FAA00`, so dir 262 doesn't fit in place. **Don't move anything else in
+- **Section 19** (`apply_pagoda_board_patch.py`). The data dir table now lives in section 20
+  (`tools.lib.minigames.DATA_DIR_TABLE`, 384 slots), so dir 262 fits: append it after dir 261 by
+  replacing the terminator row (`pagoda_board` keeps later rows on a re-run). **Don't move anything in
   section 19:** the Cannon orb's hook words (`0x802FAAA0`-`0x802FAAA8`) are hard-coded in
-  `src/REL/w07Dll/pagoda.h`. Copy the data dir table into the new section instead and re-point the same
-  10 sites (3 `lis`/`addi` pairs, 7 base-register reads; the list is in the docstring). The orb list
-  table has room for 3 more rows before the label stub at `0x802FAA80`.
+  `src/REL/w07Dll/pagoda.h`. `0x802FA1C0`-`0x802FAA00` (the dir table's first home) is free. The orb
+  list table has room for 3 more rows before the label stub at `0x802FAA80`.
 - **The results label stub** (`LABEL_STUB`). It picks bank 6 for board 11 and has no room for another
   case. Put a longer stub in the new section and re-point the `mdpresultdll` hook to it.
 - **`mdparty.bin`.** `pagoda_board` rebuilds it from the original every run ("no other step writes

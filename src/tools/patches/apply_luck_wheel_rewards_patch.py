@@ -19,12 +19,11 @@ once apply_mgtable_move_patch.py has relocated the table. The Star popup
 routine is the Wheel of Fortune's own cave, so run this after apply_wheel_of_fortune_patch.py.
 Idempotent. Nothing here has been run in Dolphin.
 """
-import struct
 
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset
 from tools.lib.ppc import Asm, BLR, LWZ, MFLR, MTLR, STW, STWU, i_addi, i_cmpw, i_cmpwi, i_mem, i_mr
-from tools.lib.minigames import NEW_BASE, SECTION_SLOT
+from tools.lib.minigames import table_moved
 from tools.lib.paths import REL_DIR, REL_ORIG
 from tools.patches.apply_star_shuffle_bet_patch import REL_NAME
 from tools.lib.ppc import i_li
@@ -131,8 +130,7 @@ def build_one_orb(address):
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    section = struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0]
-    if section != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first")
     stars = wheel.build_stars(CAVE_STARS)
     position = dol_offset(dol, CAVE_STARS)

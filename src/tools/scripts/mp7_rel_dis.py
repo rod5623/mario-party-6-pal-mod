@@ -27,7 +27,7 @@ import struct
 import sys
 from collections import defaultdict
 
-from tools.lib import mp7
+from tools.lib import port_sources
 from tools.lib.paths import BUILD, ORIG
 from tools.lib.rel import R_PPC_REL24, import_blocks, text_base, walk_relocs
 from tools.scripts.mp7_rel_coverage import Dol, match
@@ -95,9 +95,10 @@ def describe_call(target, matched, names):
 
 
 class Rel:
-    def __init__(self, name):
+    def __init__(self, name, source="mp7"):
         self.name = name
-        self.data = mp7.read(f"files/dll/{name}.rel")
+        self.read = port_sources.source(source).read
+        self.data = self.read(f"files/dll/{name}.rel")
         self.base, self.words = text_words(self.data)
         self.calls, self.data_refs, self.own = {}, {}, {}
         blocks = import_blocks(self.data)
@@ -117,7 +118,7 @@ class Rel:
     def matched(self):
         if self._matched is None:
             dol6 = Dol((ORIG / "sys" / "main.dol").read_bytes())
-            dol7 = Dol(mp7.read("sys/main.dol"))
+            dol7 = Dol(self.read("sys/main.dol"))
             self._matched, symbols, _ = match(dol6, dol7, sorted(set(self.calls.values())))
             self._names = {**symbols, **p01_names()}
         return self._matched
@@ -145,11 +146,12 @@ class Rel:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("rel", help="MP7 REL name without .rel, e.g. w02dll")
+    parser.add_argument("rel", help="REL name without .rel, as the disc spells it, e.g. w02dll")
     parser.add_argument("offsets", nargs="*", help=".text offset (its function) or a start and end offset")
     parser.add_argument("--high", help="list where ids with this high half are built (e.g. 0x14, 0xfe)")
+    parser.add_argument("--source", default="mp7", choices=sorted(port_sources.SOURCES), help="the source disc")
     args = parser.parse_args(argv)
-    rel = Rel(args.rel)
+    rel = Rel(args.rel, args.source)
     if args.high:
         for value, indices in sorted(high_low_refs(rel.words, int(args.high, 0)).items()):
             print(f"{value:#010x}  " + " ".join(f"{4 * i:#x}" for i in indices))

@@ -22,7 +22,7 @@ import struct
 
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset, encode_branch
-from tools.lib.minigames import NEW_BASE
+from tools.lib.minigames import CAVE_BASE
 from tools.lib.ppc import (
     Asm, BLR, LBZ, LWZ, MFLR, MTLR, STW, STWU, i_add, i_addi, i_cmpwi, i_lis, i_mem, i_mr, i_mulli, i_x,
     ha, lo,
@@ -47,13 +47,13 @@ WORD_PAYOUT = "7F64DB78"
 
 CAVE_SELECT = 0x80004040  # zero padding in the init section, up to 0x800041E4
 CAVE_SELECT_END = 0x800041E4
-CAVE_COST = NEW_BASE + 0x3340  # free tail of the relocated table section
-CAVE_PAYOUT = NEW_BASE + 0x3360  # night: 3 x bet, day: r27
-BET = NEW_BASE + 0x338C  # the night bet, read by the cost and payout hooks
+CAVE_COST = CAVE_BASE + 0x3340  # section 15's cave tail
+CAVE_PAYOUT = CAVE_BASE + 0x3360  # night: 3 x bet, day: r27
+BET = CAVE_BASE + 0x338C  # the night bet, read by the cost and payout hooks
 CAVE_SHOW = 0x80004454  # zero padding in the init section, up to 0x800044E4
 CAVE_SHOW_END = 0x800044E4
-CAVE_FMT = NEW_BASE + 0x3380  # "%d"
-CAVE_CPU = NEW_BASE + 0x3390
+CAVE_FMT = CAVE_BASE + 0x3380  # "%d"
+CAVE_CPU = CAVE_BASE + 0x3390
 LHA = 42
 
 FN_STAR_COUNT = 0x8015CE98  # fn_8015CE98(player) -> Stars
@@ -390,7 +390,7 @@ def main():
     cost = build_cost(CAVE_COST)
     payout = build_payout(CAVE_PAYOUT)
     cpu = build_cpu(CAVE_CPU)
-    if CAVE_CPU + len(cpu) > NEW_BASE + 0x3400:
+    if CAVE_CPU + len(cpu) > CAVE_BASE + 0x3400:
         raise RuntimeError("CPU routine overruns the table section")
     fmt = b"%d\0\0\0\0\0\0"
 

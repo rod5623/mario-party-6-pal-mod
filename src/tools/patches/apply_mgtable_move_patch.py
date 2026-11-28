@@ -1,12 +1,18 @@
 """Move MgDataTbl out of its fixed spot in the DOL so it can grow.
 
-Proof-of-concept step: the table is copied byte-for-byte into a new DOL data
-section placed at the vanilla ArenaLo, every reference is retargeted, and
-OSSetArenaLo is clamped so the heap starts after the new section. No entries
-are added yet. See decompiling/plans/minigame-pools/README.md.
+The table is copied byte-for-byte into DOL section 20 (text slot 4, tools.lib.minigames.TABLES_BASE,
+room for MG_MAX_ENTRIES entries), every reference is retargeted, and OSSetArenaLo is clamped so the
+heap starts after the new sections. No entries are added here. See plans/minigame-pools/README.md and
+plans/mp7-minigames/README.md.
 
-Run this LAST, after every other apply_*_patch.py (Dunk Bros edits the table,
-and ninja rebuilds main.dol from asm and would drop this patch).
+Section 15 (data slot 15 at 0x802F49A0, 0x3400 bytes, the vanilla ArenaLo) is also added here, empty:
+it was the table's first home and now only holds the caves other patches put in its tail
+(patching-guide.md section 4.2). Section 20 sits above sections 16-19, which later steps add at fixed
+addresses; they only ever raise the arena clamp, so this one (to TABLES_END) stays.
+
+Run it after every patch that edits the vanilla table (Dunk Bros) and after every step that runs ninja
+(ninja rebuilds main.dol from asm and would drop this patch). A build made before section 20 existed
+(the table in section 15) is refused: start from a fresh build (tools/README.md).
 It rewrites build/GP6P01/main.dol and writes patched copies of every REL that
 references the table into build/GP6P01/files/dll/.
 """
@@ -16,7 +22,10 @@ import struct
 from tools.lib.paths import BUILD, DOL, ROOT
 from tools.lib.dol import dol_offset, encode_branch, replace_bytes
 from tools.lib.ppc import ha, lo
-from tools.lib.minigames import OLD_BASE, ENTRY_SIZE, NEW_BASE, NEW_SIZE, NEW_END, SECTION_SLOT
+from tools.lib.minigames import (
+    CAVE_BASE, CAVE_SIZE, ENTRY_SIZE, MG_ROWS, NEW_BASE, OLD_BASE, SECTION_SLOT, TABLES_BASE, TABLES_END,
+    TABLES_SIZE, TABLES_SLOT, section,
+)
 
 
 ARENA_FN = 0x800994B0  # OSSetArenaLo: stw r3, __OSArenaLo; blr
@@ -45,32 +54,39 @@ def table_size(dol):
     return count, (count + 1) * ENTRY_SIZE
 
 
-def add_section(dol):
-    """Append the relocated table as DOL data section SECTION_SLOT."""
-    offset_pos = 4 * SECTION_SLOT
-    addr_pos = 0x48 + 4 * SECTION_SLOT
-    size_pos = 0x90 + 4 * SECTION_SLOT
-    current = struct.unpack_from(">3I", dol, offset_pos)[0], struct.unpack_from(">I", dol, addr_pos)[0], struct.unpack_from(">I", dol, size_pos)[0]
-    if current[1] == NEW_BASE:
-        if current[2] != NEW_SIZE:
-            raise RuntimeError(f"Section {SECTION_SLOT} exists with unexpected size {current[2]:#x}")
-        print("DOL section already present; table contents left as they are")
-        return
-    if any(current):
-        raise RuntimeError(f"DOL section slot {SECTION_SLOT} is already in use: {current}")
-
-    count, size = table_size(dol)
-    if size > NEW_SIZE:
-        raise RuntimeError("Table does not fit the new section")
-    table = bytes(dol[dol_offset(dol, OLD_BASE):dol_offset(dol, OLD_BASE) + size])
+def append_section(dol, slot, address, blob):
+    """Append `blob` as DOL section `slot` at `address` (32-byte aligned file offset)."""
     while len(dol) % 0x20:
         dol.append(0)
-    file_offset = len(dol)
-    dol.extend(table + b"\0" * (NEW_SIZE - size))
-    struct.pack_into(">I", dol, offset_pos, file_offset)
-    struct.pack_into(">I", dol, addr_pos, NEW_BASE)
-    struct.pack_into(">I", dol, size_pos, NEW_SIZE)
-    print(f"Added DOL section {SECTION_SLOT}: {NEW_BASE:#010x}-{NEW_END:#010x}, {count} entries copied")
+    for base, value in zip((0, 0x48, 0x90), (len(dol), address, len(blob))):
+        struct.pack_into(">I", dol, base + 4 * slot, value)
+    dol.extend(blob)
+
+
+def add_sections(dol):
+    """Section 15 (empty, for caves) and section 20 (the relocated table, then zeros)."""
+    caves, tables = section(dol, SECTION_SLOT), section(dol, TABLES_SLOT)
+    if caves[1:] == (CAVE_BASE, CAVE_SIZE) and not any(tables):
+        raise SystemExit("This build still has MgDataTbl in DOL section 15 (made before section 20 existed). "
+                         "Start from a fresh build: tools/README.md, 'Starting over'.")
+    if caves[1:] != (CAVE_BASE, CAVE_SIZE):
+        if any(caves):
+            raise RuntimeError(f"DOL section slot {SECTION_SLOT} is already in use: {[hex(v) for v in caves]}")
+        append_section(dol, SECTION_SLOT, CAVE_BASE, bytes(CAVE_SIZE))
+        print(f"Added DOL section 15 (data slot {SECTION_SLOT}): {CAVE_BASE:#010x}-{CAVE_BASE + CAVE_SIZE:#010x}, "
+              "empty (caves)")
+    if tables[1:] == (TABLES_BASE, TABLES_SIZE):
+        print("DOL section 20 already present; table contents left as they are")
+        return
+    if any(tables):
+        raise RuntimeError(f"DOL text slot {TABLES_SLOT} is already in use: {[hex(v) for v in tables]}")
+    count, size = table_size(dol)
+    if count + 1 > MG_ROWS:
+        raise RuntimeError("Table does not fit the new section")
+    table = bytes(dol[dol_offset(dol, OLD_BASE):dol_offset(dol, OLD_BASE) + size])
+    append_section(dol, TABLES_SLOT, TABLES_BASE, table + bytes(TABLES_SIZE - size))
+    print(f"Added DOL section 20 (text slot {TABLES_SLOT}): {TABLES_BASE:#010x}-{TABLES_END:#010x}, "
+          f"{count} table entries copied to {NEW_BASE:#010x}")
 
 
 def retarget_dol_references(dol):
@@ -94,10 +110,10 @@ def retarget_dol_references(dol):
 
 
 def patch_arena_clamp(dol):
-    """OSSetArenaLo(x) -> store max(x, NEW_END)."""
+    """OSSetArenaLo(x) -> store max(x, TABLES_END)."""
     cave = [
-        0x3C000000 | (NEW_END >> 16),  # lis r0, hi
-        0x60000000 | (NEW_END & 0xFFFF),  # ori r0, r0, lo
+        0x3C000000 | (TABLES_END >> 16),  # lis r0, hi
+        0x60000000 | (TABLES_END & 0xFFFF),  # ori r0, r0, lo
         0x7C030040,  # cmplw r3, r0
         0x40800008,  # bge +8
         0x7C030378,  # mr r3, r0
@@ -109,7 +125,7 @@ def patch_arena_clamp(dol):
     current = bytes(dol[cave_position:cave_position + len(cave_bytes)])
     hi, low = struct.unpack_from(">2I", current)
     raised = current[8:] == cave_bytes[8:] and hi >> 16 == 0x3C00 and low >> 16 == 0x6000 \
-        and ((hi & 0xFFFF) << 16 | (low & 0xFFFF)) > NEW_END  # a later section (apply_castaway_spare_change_patch.py)
+        and ((hi & 0xFFFF) << 16 | (low & 0xFFFF)) > TABLES_END  # a later, higher section
     if raised:
         print("OSSetArenaLo clamp already raised past this section; left as it is")
     elif current not in (b"\0" * len(cave_bytes), cave_bytes):
@@ -119,7 +135,7 @@ def patch_arena_clamp(dol):
     branch = struct.pack(">I", encode_branch(ARENA_FN, ARENA_CAVE))
     replace_bytes(dol, dol_offset(dol, ARENA_FN), STW_ARENA, branch, "OSSetArenaLo")
     if not raised:
-        print(f"OSSetArenaLo now clamps ArenaLo to >= {NEW_END:#010x}")
+        print(f"OSSetArenaLo now clamps ArenaLo to >= {TABLES_END:#010x}")
 
 
 def patch_rel(data):
@@ -162,7 +178,7 @@ def patch_rels():
 
 def main():
     dol = bytearray(DOL.read_bytes())
-    add_section(dol)
+    add_sections(dol)
     retarget_dol_references(dol)
     patch_arena_clamp(dol)
     DOL.write_bytes(dol)
