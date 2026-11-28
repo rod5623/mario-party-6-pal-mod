@@ -57,11 +57,12 @@ STEPS = [
     "minigame_odds",
     "unlock_all",
     "music_volume",
-    "sfx",  # voice clips + quieter SFX: rebuilds files/sound/MP6_SND.msm from the retail file (about 2 min); touches nothing else
+    "sfx",  # voice clips + quieter SFX: rebuilds files/sound/MP6_SND.msm from the retail file (about 2 min); mp7_minigames appends MP7 sound groups to its output
     "cpu_landing",
     # D. relocate the minigame table
     "mgtable_move",
     # E. need the relocated table
+    "mg_capacity",  # moves the overlay table into section 20 (mgtable_move) and raises the table limits; before clone_board, which edits the moved overlay table
     "star_shuffle_bet",  # caves at NEW_BASE + 0x3340..; also chains bank 49 messages
     "whomp_rich",  # caves in the relocated section; imports star_shuffle_bet
     "double_or_nothing",  # needs star_shuffle_bet's bank 49 record
@@ -92,7 +93,8 @@ STEPS = [
     "unlucky",  # Unlucky Star counter: DOL section 17 after egadd_robots; hooks the coin/Star setters (reset + award in random_bonus)
     "clone_board",  # board 11 = a copy of Snowflake Lake (w07dll.rel in overlay slot 0x70): DOL section 18 (text slot 2) follows section 17; hooks mdpresultdll after random_bonus rebuilt it; owns mdpartydll.rel
     "pagoda_peak",  # board 11 gets MP7 Pagoda Peak's music (track 111, after closecall's 110), logo (board*.bin file 189, after castaway_wheel) and welcome text; moves 4 tables into section 18 after clone_board's code
-    "pagoda_board",  # board 11's own archive w07.bin (data dir 261): the data dir table moves into DOL section 19 (text slot 3), which follows section 18, so after pagoda_peak; also replaces clone_board's w07dll.rel with the C board REL (no ninja)
+    "pagoda_board",  # board 11's own archive w07.bin (data dir 261): the data dir table moves into section 20 (mgtable_move); its path goes in DOL section 19 (text slot 3), which follows section 18, so after pagoda_peak; also replaces clone_board's w07dll.rel with the C board REL (no ninja)
+    "mp7_minigames",  # MP7 minigames on their own translated RELs (tools/mp7port): overlay 131+, data dir 262+, table entry 89+, track 112+, all after pagoda_board/pagoda_peak/closecall's; never runs ninja
 ]
 TEST_AIDS = ["battle_always", "duel_test_aid", "closecall_always"]  # appended last when requested
 

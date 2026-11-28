@@ -22,6 +22,10 @@ class Asm:
     def call(self, target):
         self.items.append(("bl", target))
 
+    def jump(self, target):
+        """`b target` (an absolute address, no link)."""
+        self.items.append(("j", target))
+
     def assemble(self):
         pc = self.base
         for item in self.items:
@@ -36,6 +40,8 @@ class Asm:
                 out.append(item[1])
             elif item[0] == "bl":
                 out.append(encode_branch(pc, item[1], link=True))
+            elif item[0] == "j":
+                out.append(encode_branch(pc, item[1]))
             elif item[0] == "b":
                 disp = self.labels[item[2]] - pc
                 if item[1] == "b":

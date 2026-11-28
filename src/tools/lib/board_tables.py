@@ -44,8 +44,8 @@ class Site:
 TABLES = (
     # --- main.dol: lists the game walks to a terminator -------------------------------------
     Table("overlays", "main.dol", 0x8022D404, ">Ii", None, 0, 131,
-          "overlay number (DLL_*); omOvlCall", "a w07dll.rel entry: move the table (one reference, "
-          "0x80005A10) or reuse a stub slot (0x70 partyresultdll, 0x79 storyresultdll)"),
+          "overlay number (DLL_*); omOvlCall", "a w07dll.rel entry: mg_capacity moves the table to "
+          "section 20 (one reference, 0x80005A10); clone_board reuses stub slot 0x70 there"),
     Table("data_dirs", "main.dol", 0x8021BEF0, ">Ii", None, 0, 261,
           "data dir number (dir << 16 | file)", "w07/w07n entries appended at 261, 262 (inserting "
           "renumbers waluigi...yoshimot); or keep using w01/w01n"),

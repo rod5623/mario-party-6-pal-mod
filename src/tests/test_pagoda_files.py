@@ -7,6 +7,7 @@ import pytest
 from tools.lib.dol import dol_offset
 from tools.lib.paths import ROOT
 from tools.lib.ppc import ha, lo
+from tools.lib.minigames import DATA_DIR_SLOTS as DIR_SLOTS
 from tools.patches import apply_pagoda_board_patch as board
 
 SRC = ROOT / "src" / "REL" / "w07Dll"
@@ -38,8 +39,8 @@ def test_dir_number_in_header():
 
 
 def fake_dol(entries):
-    """A one-section DOL holding the data dir table at DIR_TABLE, three lis/addi pairs at the references
-    and room for section 19."""
+    """A DOL holding the data dir table at DIR_TABLE and three lis/addi pairs at the references, plus room for
+    section 19's path and section 20's dir region."""
     base = 0x80007000
     body = bytearray(board.DIR_TABLE + 8 * (board.DIR_COUNT + 1) - base)
     for i in range(entries):
@@ -47,27 +48,48 @@ def fake_dol(entries):
     for site in board.DIR_REFERENCES:
         struct.pack_into(">2I", body, site - base, 0x3C600000 | ha(board.DIR_TABLE),
                          0x38030000 | lo(board.DIR_TABLE))
+    sections = [(base, body), (board.PATH_ADDR, bytearray(0x20)), (board.NEW_TABLE, bytearray(8 * DIR_SLOTS))]
     header = bytearray(0x100)
-    struct.pack_into(">I", header, 0, 0x100)
-    struct.pack_into(">I", header, 0x48, base)
-    struct.pack_into(">I", header, 0x90, len(body))
-    return header + body
+    blob = bytearray()
+    for slot, (address, data) in enumerate(sections):
+        struct.pack_into(">I", header, 4 * slot, 0x100 + len(blob))
+        struct.pack_into(">I", header, 0x48 + 4 * slot, address)
+        struct.pack_into(">I", header, 0x90 + 4 * slot, len(data))
+        blob += data
+    return header + blob
 
 
-def test_section_blob_appends_w07():
+def table_rows(dol, count):
+    start = dol_offset(dol, board.NEW_TABLE)
+    return [struct.unpack_from(">Ii", dol, start + 8 * i) for i in range(count)]
+
+
+def test_dir_table_appends_w07():
     dol = fake_dol(board.DIR_COUNT)
-    blob = board.section_blob(dol)
-    assert blob[:len(board.PATH) + 1] == board.PATH + b"\0"
-    table = blob[board.NEW_TABLE - board.PATH_ADDR:]
-    rows = [struct.unpack_from(">Ii", table, 8 * i) for i in range(board.DIR_COUNT + 2)]
+    board.write_dir_table(dol)
+    path = dol_offset(dol, board.PATH_ADDR)
+    assert dol[path:path + len(board.PATH) + 1] == board.PATH + b"\0"
+    rows = table_rows(dol, board.DIR_COUNT + 2)
     assert rows[board.DIR_NO] == (board.PATH_ADDR, -1)
     assert rows[0] == (0x80200000, -1) and rows[-1] == (0, 0)
-    assert board.NEW_TABLE_END <= board.CODE_END
+    assert board.DIR_COUNT + 2 <= DIR_SLOTS
 
 
-def test_section_blob_rejects_another_table():
+def test_dir_table_rerun_keeps_later_rows():
+    """A later step's dir 262 replaces the terminator; running pagoda_board again leaves it."""
+    dol = fake_dol(board.DIR_COUNT)
+    board.write_dir_table(dol)
+    later = dol_offset(dol, board.NEW_TABLE) + 8 * (board.DIR_COUNT + 1)
+    struct.pack_into(">Ii", dol, later, 0x80300000, -1)
+    struct.pack_into(">Ii", dol, later + 8, 0, 0)
+    before = bytes(dol)
+    board.write_dir_table(dol)
+    assert bytes(dol) == before
+
+
+def test_dir_table_rejects_another_table():
     with pytest.raises(RuntimeError):
-        board.section_blob(fake_dol(board.DIR_COUNT - 1))
+        board.dir_rows(fake_dol(board.DIR_COUNT - 1))
 
 
 def test_repoint_is_idempotent():

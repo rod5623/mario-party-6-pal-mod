@@ -36,7 +36,7 @@ import sys
 
 from tools.lib.paths import BUILD, DOL, ROOT
 from tools.lib.dol import dol_offset
-from tools.lib.minigames import ENTRY_SIZE, NEW_BASE
+from tools.lib.minigames import CAVE_BASE, ENTRY_SIZE, MG_ROWS, NEW_BASE
 from tools.closecall import closecall_assets as assets
 from tools.lib import mpdata
 from tools.lib.messages import write_bank
@@ -62,7 +62,7 @@ INSTPIC_VANILLA_FILES = 127
 
 MOVIE_NAME = "dummy"          # an existing disc file (see the docstring): never add new files
 MOVIE_PATH = b"movie/" + MOVIE_NAME.encode("ascii") + b"\0"
-MOVIE_PATH_ADDR = 0x802F7A80  # NEW_BASE + 0x30E0, ends before the Daft Rafts hook at NEW_BASE + 0x3100
+MOVIE_PATH_ADDR = 0x802F7A80  # CAVE_BASE + 0x30E0, ends before the Daft Rafts hook at CAVE_BASE + 0x3100
 MOVIE_SLOT = 0x20             # bytes reserved for the path
 OLD_MOVIE_PATHS = (b"movie/closecall.thp\0",)  # written by an earlier version of this patch
 MOVIE_OUT = BUILD / "files" / "movie"
@@ -209,8 +209,8 @@ def build_entry(dol):
 def write_table_entry(dol):
     table = dol_offset(dol, NEW_BASE)
     slot = table + NEW_INDEX * ENTRY_SIZE
-    if NEW_BASE + (NEW_INDEX + 2) * ENTRY_SIZE > NEW_BASE + 0x3000:  # battle_thumbs owns NEW_BASE+0x3000..
-        raise RuntimeError("table entry would run into the battle thumbnail table")
+    if NEW_INDEX + 2 > MG_ROWS:
+        raise RuntimeError("table entry would not fit section 20's table region")
     entry = build_entry(dol)
     for i in range(NEW_INDEX):
         if struct.unpack_from(">H", dol, table + i * ENTRY_SIZE)[0] == 0xFFFF:
@@ -234,7 +234,7 @@ def write_movie(dol):
     from tools.audio import thp
     MOVIE_OUT.mkdir(parents=True, exist_ok=True)
     (MOVIE_OUT / MOVIE_NAME).write_bytes(thp.build(assets.preview_frames(), assets.PREVIEW_FPS))
-    if not NEW_BASE + 0x3078 <= MOVIE_PATH_ADDR or MOVIE_PATH_ADDR + MOVIE_SLOT > NEW_BASE + 0x3100:
+    if not CAVE_BASE + 0x3078 <= MOVIE_PATH_ADDR or MOVIE_PATH_ADDR + MOVIE_SLOT > CAVE_BASE + 0x3100:
         raise RuntimeError("movie path must sit between the thumbnail table and the Daft Rafts hook")
     position = dol_offset(dol, MOVIE_PATH_ADDR)
     current = bytes(dol[position:position + MOVIE_SLOT])

@@ -15,7 +15,7 @@ import struct
 
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset, replace_bytes
-from tools.lib.minigames import ENTRY_SIZE, NEW_BASE
+from tools.lib.minigames import ENTRY_SIZE, NEW_BASE, table_moved
 from tools.lib.paths import TOOLS
 
 CONFIG = TOOLS / "excluded_minigames.txt"
@@ -49,7 +49,7 @@ def parse_config():
 
 def main():
     dol = bytearray(DOL.read_bytes())
-    if struct.unpack_from(">I", dol, 0x48 + 4 * 15)[0] != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Relocated table not found; run apply_mgtable_move_patch.py first")
 
     for address in MASK_SITES:

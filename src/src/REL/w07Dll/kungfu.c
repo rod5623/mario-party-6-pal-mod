@@ -596,7 +596,7 @@ static void StarPrize(s32 player)
     for (k = 0; k < jumperNum; k++) {
         PagodaTurn(jumpers[k].player, 0);
     }
-    mbStarGetExec(player);
+    PagodaStarGet(player);
     HuPrcSleep(30);
     PagodaKoopaLeave(&koopaPos);
     mbWipeFadeOut();

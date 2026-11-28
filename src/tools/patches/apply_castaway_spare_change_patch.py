@@ -59,7 +59,7 @@ from tools.lib.game import (
     FN_CHOICE, FN_MESSAGE, FN_ORB_ADD, FN_ORB_COUNT, FN_ORB_MAX, FN_PLAYER_HOLD, FN_PLAYER_MOTION,
     FN_PROMPT, FN_RANDOM, FN_WAIT_MESSAGE, GW_PLAYER, PLAYER_SIZE,
 )
-from tools.lib.minigames import NEW_BASE, NEW_END, OLD_BASE, SECTION_SLOT
+from tools.lib.minigames import CAVE_END, NEW_BASE, OLD_BASE, table_moved
 from tools.lib.paths import BACKUPS, GAME_DATA
 from tools.lib.ppc import LFS, epilogue, i_addis, i_extsh, i_lbzx, i_subf, prologue
 from tools.lib.rel import check_words
@@ -93,9 +93,9 @@ ORB_POOL = (31, 0, 1)         # Boo-away, Mushroom, Super 'Shroom (plans/orbs/RE
 OUTCOMES = 5
 PLAYERS = 4
 
-# code: DOL data section 16, right after section 15 (the relocated MgDataTbl and the battle ports)
+# code: DOL data section 16, right after section 15 (caves: battle ports, duel hooks, Star Shuffle)
 SECTION = 16
-CODE_BASE = NEW_END        # 0x802F7DA0
+CODE_BASE = CAVE_END       # 0x802F7DA0
 CODE_SIZE = 0x1000
 CODE_END = CODE_BASE + CODE_SIZE
 CAVE_SHOW = CODE_BASE + 0x000   # r3 = record: show and wait (0x40)
@@ -448,7 +448,7 @@ def pieces():
 
 def add_section(dol):
     """DOL data section SECTION at CODE_BASE (zero-filled); the arena clamp moves up to CODE_END."""
-    if struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0] != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first: section 16 goes right after its section")
     offset_pos, addr_pos, size_pos = 4 * SECTION, 0x48 + 4 * SECTION, 0x90 + 4 * SECTION
     current = tuple(struct.unpack_from(">I", dol, p)[0] for p in (offset_pos, addr_pos, size_pos))

@@ -16,7 +16,7 @@ GwPlayerConf grpNo is 2 or more (the Duel space gives the two duelists grpNo 0 a
 Any other entry type falls straight through.
 """
 from tools.lib.paths import DOL, ROOT, BUILD
-from tools.lib.minigames import NEW_BASE
+from tools.lib.minigames import CAVE_BASE
 from tools.lib.ppc import (
     Asm, BLR, LHZ, MFLR, MTLR, LWZ, STW, STWU, ha, i_add, i_addi, i_cmpwi, i_lis, i_mem, i_slwi, lo,
 )
@@ -32,7 +32,7 @@ REL_NAME = "m609dll.rel"
 MG_TYPE_KETTOU = 6
 SRC_INDEX = 8  # m609 in the vanilla table
 NEW_INDEX = 86
-HOOK = NEW_BASE + 0x3100  # free tail of the relocated table section (0x802F7AA0)
+HOOK = CAVE_BASE + 0x3100  # section 15's cave tail (0x802F7AA0)
 
 GW_PLAYER_CONF = 0x80282E48
 CONF_SIZE = 0xA

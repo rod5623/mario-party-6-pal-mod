@@ -142,7 +142,7 @@ def patch_music():
         raise SystemExit(f"{PDT_OUT} is missing: run apply_closecall_patch.py first")
     current = PDT_OUT.read_bytes()
     count = struct.unpack_from(">H", current, 2)[0]
-    if count == TRACK + 1:
+    if count >= TRACK + 1:  # later tracks are apply_mp7_minigames_patch.py's
         existing = pdt.read_track(current, TRACK)
         if (existing.left, existing.right, existing.nibbles) != (source.left, source.right, source.nibbles):
             raise RuntimeError(f"{PDT_OUT}: track {TRACK} is not MP7 track {MP7_TRACK}")

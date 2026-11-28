@@ -10,7 +10,8 @@ borrows board 3's entry in every table indexed by board number, so no table move
     boardNo == 3 capsule events, CapColMdlIdGet (DOL); mdpartydll's reads (the board DLL table and the
     cursor reset after a game); mdpresultdll fn_1_56C, so the 6-entry result tables and the record
     writers see 3 and the save arrays stay in range (board 11's records count under Snowflake Lake).
-  * Overlay slot 0x70 (partyresultdll, a 156-byte stub nothing loads) is re-pointed to "dll/w07dll.rel".
+  * Overlay slot 0x70 (partyresultdll, a 156-byte stub nothing loads) is re-pointed to "dll/w07dll.rel", in the
+    overlay table that apply_mg_capacity_patch.py moved to section 20.
   * HuAudDllSndGrpSet: `mr r28,r3` (0x800413D4) becomes `bl` to a stub that maps overlay 0x70 to 0x7E
     (w04dll), so the clone gets w04's sound group.
   * w07dll.rel = w04Dll.rel (current output, else the original) with .text+0xCC `li r3,3` -> `li r3,11`,
@@ -25,7 +26,7 @@ section 17 (apply_egadd_morpher_patch.py); the OSSetArenaLo clamp is raised to i
 Outputs: build/GP6P01/main.dol; files/dll/w07dll.rel, mdpartydll.rel (from party_pages's
 build/GP6P01/mdpartydll/mdpartydll.rel, else the original; installing it is this step's) and mdpresultdll.rel
 (from random_bonus's build/GP6P01/mdpresultdll/mdpresultdll.rel).
-Run after unlucky (needs section 17). Idempotent.
+Run after unlucky (needs section 17) and mg_capacity (the moved overlay table). Idempotent.
 Status: confirmed in Dolphin (2026-11-24) with clone_board_menu: the log shows DLLStart 112 and sound
 group 25; opening, music, orb shop, pause, a full game, results, return to board select and saving all work,
 and the other boards' records are unchanged.
@@ -39,11 +40,12 @@ from tools.lib.ppc import BLR, i_li, i_rlwinm
 from tools.lib.rel import add_calls, check_words, import_blocks, text_base, walk_relocs
 from tools.patches import apply_egadd_morpher_patch as morpher
 from tools.patches import apply_mgtable_move_patch as mg
+from tools.patches import apply_mg_capacity_patch as capacity
 
 ALIAS = 3                       # Snowflake Lake
 OVERLAY_SLOT = 0x70             # partyresultdll
 ALIAS_OVERLAY = 0x7E            # w04dll
-OVERLAY_TABLE = 0x8022D404      # {char *path, 0} x 131
+OVERLAY_TABLE = capacity.OVERLAY_TABLE    # the moved table in section 20, {char *path, 0} per overlay
 ORIGINAL_PATH = "dll/partyresultdll.rel"
 REL_SOURCE = "w04Dll.rel"
 REL_NAME = "w07dll.rel"
@@ -137,6 +139,8 @@ def patch_dol():
         patch_word(dol, read.where, clrlwi27(read.rd, read.rs), bl, read.name)
     patch_word(dol, SOUND_SITE, SOUND_WORD, encode_branch(SOUND_SITE, SOUND_STUB, link=True), "sound group")
 
+    if not capacity.overlay_table_moved(dol):
+        raise SystemExit("Run apply_mg_capacity_patch.py first: overlay 0x70 is set in the moved overlay table")
     entry = OVERLAY_TABLE + 8 * OVERLAY_SLOT
     pointer = struct.unpack_from(">I", dol, dol_offset(dol, entry))[0]
     if pointer != PATH_ADDR:

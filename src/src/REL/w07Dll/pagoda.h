@@ -113,6 +113,7 @@ u32 mbPlayerNameMesGet(s32 player);
 s32 mbPlayerCoinGet(s32 player);
 void mbCoinAddDispExec(s32 player, s32 coin, s32 arg2, s32 arg3);
 void mbStarGetExec(s32 player);
+void mbMusBoardPlay(void);   /* starts the board's music from the board music table */
 void mbCameraPlayerViewSet(s32 player, s32 arg);
 void mbCameraMoveWait(void);
 void mbCameraMoveObj(MBOBJ obj, HuVecF *rot, HuVecF *offset, float zoom, float arg, s32 frames);
@@ -219,6 +220,7 @@ s32 PagodaPriceLevel(void);
 void PagodaPriceLevelSet(s32 level);
 void PagodaSignShow(s32 level);
 s32 PagodaStarPrice(void);
+void PagodaStarGet(s32 player);
 void PagodaSay(u32 mes, s32 player);              /* player >= 0: their name goes in slot 0 */
 void PagodaTurn(s32 player, s32 angle);
 void PagodaKoopaMotion(s32 motNo, u32 attr);

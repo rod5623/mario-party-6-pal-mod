@@ -19,7 +19,6 @@ already been applied to the DOL, the REL's minigame-table relocations are
 retargeted here too (run before mgtable_move in apply_all.py).
 """
 import shutil
-import struct
 import sys
 
 from tools.lib.paths import DOL
@@ -117,9 +116,8 @@ NEW_TEXT = f"""
 
 def dol_has_moved_table():
     """True once apply_mgtable_move_patch.py has added its DOL data section."""
-    from tools.lib.minigames import NEW_BASE, SECTION_SLOT
-    dol = DOL.read_bytes()
-    return struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0] == NEW_BASE
+    from tools.lib.minigames import table_moved
+    return table_moved(DOL.read_bytes())
 
 
 def patch_asm():

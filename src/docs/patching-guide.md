@@ -161,20 +161,22 @@ fills 0–1 and 7–14. The mod adds:
 
 | Slot | Range | Added by | Use |
 |---|---|---|---|
-| data 15 | `0x802F49A0`–`0x802F7DA0` (`0x3400`) | `mgtable_move` | Relocated MgDataTbl, then caves in its tail |
+| data 15 | `0x802F49A0`–`0x802F7DA0` (`0x3400`) | `mgtable_move` | Caves in its tail (`+0x2F00` on). The first `0x2F00` bytes are free: the table moved on to section 20 |
 | data 16 | `0x802F7DA0`–`0x802F8DA0` (`0x1000`) | `castaway_spare_change` | Board event code, **full** |
 | data 17 | `0x802F8DA0`–`0x802F9DA0` (`0x1000`) | `egadd_morpher` | Board event code, Unlucky Star |
 | text 2 ("section 18") | `0x802F9DA0`–`0x802FA1A0` (`0x400`) | `clone_board`, `pagoda_peak` | Board-alias stubs and the `w07dll.rel` path (to `0x802F9EA8`); board 11's moved tables (`0x802F9EC0`–`0x802FA060`); free from `0x802FA060` |
-| text 3 ("section 19") | `0x802FA1A0`–`0x802FB1A0` (`0x1000`) | `pagoda_board` | The `data/w07.bin` path; the moved data dir table (262 entries + terminator, `0x802FA1C0`–`0x802FA9F8`); the moved orb list table (`0x802FAA00`–`0x802FAA68`); the results label stub (`0x802FAA80`–`0x802FAAA0`); the Cannon orb's hook words (`0x802FAAA0`, `0x802FAAA4`, set by the board REL) and exec/kill stubs (`0x802FAAC0`, `0x802FAAE0`–`0x802FAAF8`) and CPU hook word (`0x802FAAA8`); the moved CPU orb table (`0x802FAB00`–`0x802FAF50`, 24 rows) and the Cannon's CPU stub (`0x802FAF60`–`0x802FAF88`); free from `0x802FAFA0` |
+| text 3 ("section 19") | `0x802FA1A0`–`0x802FB1A0` (`0x1000`) | `pagoda_board` | The `data/w07.bin` path; the moved data dir table (262 entries + terminator, `0x802FA1C0`–`0x802FA9F8`); the moved orb list table (`0x802FAA00`–`0x802FAA68`); the results label stub (`0x802FAA80`–`0x802FAAA0`); the Cannon orb's hook words (`0x802FAAA0`, `0x802FAAA4`, set by the board REL) and exec/kill stubs (`0x802FAAC0`, `0x802FAAE0`–`0x802FAAF8`) and CPU hook word (`0x802FAAA8`); the moved CPU orb table (`0x802FAB00`–`0x802FAF50`, 24 rows) and the Cannon's CPU stub (`0x802FAF60`–`0x802FAF88`); free from `0x802FAFA0`, and `0x802FA1C0`–`0x802FAA00` (the dir table's first home) |
+| text 4 ("section 20") | `0x802FB1A0`–`0x803031A0` (`0x8000`) | `mgtable_move` | The tables section (`tools.lib.minigames`): MgDataTbl `+0x0000` (`NEW_BASE`, 165 rows: indices 0–163 and the terminator); the overlay table `+0x5000` (`OVERLAY_TABLE`, 256 slots, `mg_capacity`); the data dir table `+0x5800` (`DATA_DIR_TABLE`, 384 slots, `pagoda_board`); a string pool for new paths `+0x6400`–`+0x7000` (`mp7_minigames`, rebuilt whole each run; the `CharMotionCreate` motion-tag hook that was in its last 0x100 bytes is now in section 15 `+0x2000`); code caves `+0x7000` (`mg_capacity` `+0x7000`–`+0x7100`; `mp7_minigames` `+0x7100`–`+0x7800`: sound shim, guard thunks, shims, a zero word, sound table); the Battle thumbnail table `+0x7800` (`BATTLE_THUMBS`, 64 rows of 0xC: `battle_thumbs`' 10, then `mp7_minigames`' Battle games); the pause list `+0x7B00`–`+0x7E24` (`PAUSE_LIST`, `mg_capacity`); extension rows of `sndGrpTable` `+0x7E40`–`+0x8000` (`SOUND_GROUPS`, `mp7_minigames`) |
 
 New sections start at the old `__ArenaLo` (`0x802F49A0`), so the heap must start after them.
 `mgtable_move` hooks `OSSetArenaLo` (`0x800994B0`) to a clamp cave at `0x80004D18`
 (`lis r0,hi; ori r0,r0,lo; cmplw; bge; mr; stw; blr`). Each script that adds a section raises
-the `lis`/`ori` pair to its own end, and only ever raises it. A new section must start at
-`0x802F9DA0` and raise the clamp the same way. All 11 data slots are now used (15–17 above), but
-text slots 2–6 are free and load the same way: `clone_board` put section 18 in text slot 2 and
-`pagoda_board` section 19 in text slot 3, so the next one starts at `0x802FB1A0` in text slot 4.
-Copy `add_section()` from `apply_pagoda_board_patch.py`.
+the `lis`/`ori` pair to its own end, and only ever raises it. `mgtable_move` adds section 20
+above sections 16–19 (which later steps add at fixed addresses), so the clamp ends at `0x803031A0`
+from the start and the others leave it. All 11 data slots are now used (15–17 above), but text
+slots 2–6 load the same way: `clone_board` put section 18 in text slot 2, `pagoda_board` section 19
+in text slot 3 and `mgtable_move` section 20 in text slot 4. The next one starts at `0x803031A0` in
+text slot 5. Copy `add_section()` from `apply_pagoda_board_patch.py`.
 
 **Init area (text section 0, `0x80003100`–`0x800056C0`, TRK exception vectors).** Each
 0x100-byte vector has zero padding, typically `0x8000xx18`–`0x8000xxE4`. A script's declared
@@ -217,11 +219,17 @@ must be tracked by hand:
 | `0x80231860`–`0x802326F0` | castaway_broom |
 | `0x802326F0`–`0x80232744` | free (0x54 bytes) |
 
-**Section 15 tail (after the table, `NEW_BASE` = `0x802F49A0`):**
+**Section 15 tail (`CAVE_BASE` = `0x802F49A0`; offsets are from it):**
 
 | Offset | Owner |
 |---|---|
+| `+0x0`–`+0x1000` | mp7_minigames: the MP5 batch's code region (sound shim, guards, shims, sound table) |
+| `+0x1000`–`+0x1E00` | free (the MP5 region may grow into it) |
+| `+0x1E00`–`+0x2000` | mp7_minigames: the GWRecordSet/Get shims and their RAM tables (`RECORD_SHIMS`; MP7 `+0x1E00`, MP5 `+0x1F00`, 0x100 each) |
+| `+0x2000`–`+0x2800` | mp7_minigames: the motion-tag hook and its table (moved from the string pool's last 0x100 bytes) |
+| `+0x2800`–`+0x2F00` | mp7_minigames: the bank swap routine (`+0x2800`, 0xA0 bytes), the shared sndGrpTable row of the swap games (`+0x28A0`, 0x14) and the swap table (`+0x28C0`, 0x24 per MP5 game) |
 | `+0x2F00` | battle_ports (m603 Freeze Frame wrapper) |
+| `+0x3000`–`+0x3078` | mp7_minigames (sound group hook from `HuAudDllSndGrpSet`; `battle_thumbs`' table was here before it moved to section 20) |
 | `+0x30E0` | closecall (movie path string, `0x802F7A80`) |
 | `+0x3100` | daft_rafts_duel hook |
 | `+0x3200` | lift_leapers_duel hook |
@@ -382,7 +390,7 @@ tables, so patch both. Board numbers: `w02` E. Gadd's Garage, `w03` Faire Square
 ## 8. Minigames
 
 - **MgDataTbl:** entries of `0x7C` bytes, terminated by `0xFFFF`. Vanilla is at `0x8022FF44`;
-  after `mgtable_move` it's at `0x802F49A0`. An entry starts with `u16 overlay, u8 type, u8 flags`.
+  after `mgtable_move` it's at `0x802FB1A0` (section 20, `NEW_BASE`). An entry starts with `u16 overlay, u8 type, u8 flags`.
 - **Types:** 0 = 4P, 3 = Battle, 6 = Duel (kettou). Flags include `MG_FLAG_RARE`, `MG_FLAG_4P`
   and `MG_FLAG_MIC`.
 - **New entries in use:**
@@ -391,11 +399,26 @@ tables, so patch both. Board numbers: `w02` E. Gadd's Garage, `w03` Faire Square
   - 86 Daft Rafts (Duel)
   - 87 Lift Leapers (Duel)
   - 88 Close Call (4P)
+  - 89 Apes of Wrath (Duel), 90 Kart Wheeled (4P): Mario Party 7 games running their own code
+    (`mp7_minigames`, `tools/mp7port/`, one entry per game in `games.py`, in that order). Overlays 131+, data
+    dirs 262+, `MP6_Str.pdt` tracks 112+, bank 5 records 83+, bank 65 records 482+ (3 per game), `instpic.bin`
+    files 128+, `<char>.bin` files 220+ (MP7 character motions).
   The terminator follows the last entry.
-- **Capacity:** `mgtable_move` says there is room for 105 entries, but section 15 caves start
-  at `+0x2F00`. `0x2F00 / 0x7C` gives 97 slots including the terminator, so the **highest
-  usable index is 95**. That matches the instDll index limit, which `battle_ports` raised from
-  82 to 96. Move the caves and raise that limit before going past it.
+- **Capacity:** 165 rows in section 20, so the **highest usable index is 163**
+  (`MG_MAX_ENTRIES`); `battle_ports` raises instDll's index limit to it. Indices must stay below
+  255: menus keep them in bytes with `0xFF` as an end marker. `mg_capacity` makes the rest of the
+  game safe past 100 entries:
+  - `GWMgUnlockSet` ignores indices 128 and up (it would write past `mgUnlock[4]`).
+  - The pause list (`PauseSingleMGListGet`) and Free Play keep at most **64 games per category**
+    (`tools.lib.minigames.CATEGORY_SLOTS`; vanilla 32). Free Play's lists moved to the end of
+    `mgmfreedll`'s bss, the pause list to section 20 `+0x7B00`. Extra games are left out of those lists
+    (not overwritten). Free Play's 4P category has 33.
+  - Free Play walks the whole table (vanilla stops at 100).
+  - Unchanged, and safe: the board pickers (stack arrays of 128–132 per type), Solo mode (only the
+    first 100 entries), and Bingo, practice and Tournament (their own picked lists).
+- **Overlays:** the overlay table is in section 20 (`mg_capacity`, 256 slots, 131 used). New
+  overlays go from 131 up, replacing the `{0, -1}` row. Unknown overlays get m601's sound group
+  (`HuAudDllSndGrpSet` falls back to it).
 - **Porting a game to another pool** (`battle_port.py`): copy the entry with a new type, then
   hook the REL so that for the new type the game takes its decathlon path (scores into
   `GwPlayer+0x2C`). `rank_core` then dense-ranks them into `+0x28` (0 = best).

@@ -28,6 +28,12 @@ and what is still fixed to board 11.
 Design notes: `boards/<board>/*.md` (board space numbers, layouts) and `plans/*/` (bonus stars,
 orbs, minigame pools, the Pagoda Peak port).
 
+Porting Mario Party 7 minigames (their own RELs, translated by `src/tools/mp7port/`, step
+`mp7_minigames`): [plans/mp7-minigames/README.md](plans/mp7-minigames/README.md) (the per-game audit; start at "Status").
+Porting minigames from another game (the method, capacity left, traps):
+[src/docs/porting-minigames.md](src/docs/porting-minigames.md). The Mario Party 5 batch (24 games, `src/tools/mp5port/`,
+same step) has its own detailed reference: [src/docs/porting-minigames-mp5.md](src/docs/porting-minigames-mp5.md).
+
 ## Hard rules
 
 - **Addresses are PAL.** US (GP6E01) names and addresses from the upstream decomp don't apply.

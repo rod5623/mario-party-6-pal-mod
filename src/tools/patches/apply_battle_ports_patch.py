@@ -4,10 +4,12 @@ Run after apply_mgtable_move_patch.py and apply_whatgoesup_battle_patch.py.
 Each game below gets a new table entry (type 3) that shares the 4P overlay.
 Edits build/GP6P01/main.dol and the patched REL copies in build/GP6P01/files/dll/.
 """
+import struct
 
 from tools.lib.paths import BUILD, DOL, ROOT
 from tools.lib.game import FN_PRACTICE_CHECK
 from tools.lib import battle_port as bp
+from tools.lib.minigames import CAVE_BASE, MG_MAX_ENTRIES
 from tools.lib.dol import write_cave
 from tools.lib.rel import add_calls, check_words, retarget_call, text_base
 
@@ -94,32 +96,36 @@ GAMES = [NoteToSelf(), CannonballFun(), FreezeFrame()]
 CAVE_ADDRESS = {
     "m615 Note to Self": bp.CAVE_WRAPPERS,
     "m614 Cannonball Fun": bp.CAVE_WRAPPERS + 0x60,
-    "m603 Freeze Frame": bp.NEW_BASE + 0x2F00,  # free tail of the relocated table section
+    "m603 Freeze Frame": CAVE_BASE + 0x2F00,  # section 15's cave tail
 }
 
 
 # ---- instDll: allow table indices above 81 ------------------------------------
 # The instruction-screen overlay (shown before every board minigame) reads
 # GwSystem.mgNo and replaces anything >= 0x52 (the vanilla table size) with 0,
-# i.e. Smashdance: `cmplwi r3, 0x52` at REL .text 0x128. Raise the limit to 0x60.
+# i.e. Smashdance: `cmplwi r3, 0x52` at REL .text 0x128. Raise the limit to the
+# table's capacity (tools.lib.minigames.MG_MAX_ENTRIES). Builds made before section
+# 20 existed have 0x60 here; that is accepted and raised.
 INSTDLL = "instDll.rel"
 INSTDLL_LIMIT_OFFSET = 0x128
+CMPLWI_R3 = 0x28030000
 
 
 def patch_instdll():
     path = REL_DIR / INSTDLL
     data = bytearray((path if path.exists() else REL_ORIG / INSTDLL).read_bytes())
     position = text_base(data) + INSTDLL_LIMIT_OFFSET
-    current = bytes(data[position:position + 4])
-    if current == bytes.fromhex("28030052"):
-        data[position:position + 4] = bytes.fromhex("28030060")
+    current = struct.unpack_from(">I", data, position)[0]
+    wanted = CMPLWI_R3 | MG_MAX_ENTRIES
+    if current == wanted:
+        print("instDll limit already raised")
+    elif current in (CMPLWI_R3 | 0x52, CMPLWI_R3 | 0x60):
+        struct.pack_into(">I", data, position, wanted)
         REL_DIR.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-        print("instDll: minigame index limit raised from 82 to 96")
-    elif current != bytes.fromhex("28030060"):
-        raise RuntimeError(f"Unexpected instDll limit instruction: {current.hex()}")
+        print(f"instDll: minigame index limit raised from {current & 0xFFFF} to {MG_MAX_ENTRIES}")
     else:
-        print("instDll limit already raised")
+        raise RuntimeError(f"Unexpected instDll limit instruction: {current:08x}")
 
 
 def main():

@@ -43,7 +43,7 @@ from tools.lib.ppc import (
     i_x, ha, lo,
 )
 from tools.lib import mpdata
-from tools.lib.minigames import NEW_BASE, SECTION_SLOT
+from tools.lib.minigames import table_moved
 from tools.lib.paths import REL_DIR, REL_ORIG
 from tools.patches.apply_star_shuffle_bet_patch import REL_NAME
 from tools.lib.ppc import i_li, i_rlwinm
@@ -604,8 +604,7 @@ def build_all():
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    section = struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0]
-    if section != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first: the old MgDataTbl is only free code space once it is relocated")
     caves, code = build_all()
     for name, (addr, size) in CAVES.items():

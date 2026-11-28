@@ -14,13 +14,13 @@ import sys
 
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset, encode_branch
-from tools.lib.minigames import NEW_BASE
+from tools.lib.minigames import CAVE_BASE
 from tools.lib.ppc import Asm, BLR, STH, i_addi, i_cmpwi, i_lis, i_mem
 from tools.lib.dol import write_cave
 
 SITE = 0x801F0F7C
 ORIGINAL = bytes.fromhex("3C600005")  # lis r3, 0x5
-CAVE = NEW_BASE + 0x3300  # 0x802F7CA0
+CAVE = CAVE_BASE + 0x3300  # 0x802F7CA0
 OUT_ARRAY = 0xD8
 
 

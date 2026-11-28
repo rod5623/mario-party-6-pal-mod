@@ -17,7 +17,7 @@ the displaced instruction and returns. Other entry types are unaffected.
 The viewport layout is not changed (a non-duelist keeps its quadrant, standing still).
 """
 from tools.lib.paths import DOL, ROOT, BUILD
-from tools.lib.minigames import NEW_BASE
+from tools.lib.minigames import CAVE_BASE
 from tools.lib.ppc import Asm, BLR, MFLR, MTLR, ha, i_add, i_addi, i_cmpwi, i_lis, i_mem, i_mulli, lo
 from tools.lib.minigames import emit_type_check
 from tools.lib import battle_port as bp
@@ -31,7 +31,7 @@ REL_NAME = "m618dll.rel"
 MG_TYPE_KETTOU = 6
 SRC_INDEX = 17  # m618 in the vanilla table
 NEW_INDEX = 87
-HOOK = NEW_BASE + 0x3200  # free tail of the relocated table section (0x802F7BA0)
+HOOK = CAVE_BASE + 0x3200  # section 15's cave tail (0x802F7BA0)
 
 GW_PLAYER_CONF = 0x80282E48
 CONF_SIZE = 0xA

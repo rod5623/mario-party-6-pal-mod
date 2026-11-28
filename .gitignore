@@ -11,7 +11,13 @@ backups/*
 build-snapshot-*/
 root-backup/
 
+# Dolphin captures (game data: memory dumps, FIFO recordings)
+FIFO-*/
+*.dff
+*.raw
+
 # Disc images
+*.nds
 *.iso
 *.gcm
 *.rvz

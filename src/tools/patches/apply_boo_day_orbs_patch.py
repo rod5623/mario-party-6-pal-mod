@@ -28,7 +28,7 @@ from tools.patches import apply_luck_wheel_rewards_patch as luck
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset, encode_branch
 from tools.lib.game import FN_ADD_COINS, FN_COINS
-from tools.lib.minigames import NEW_BASE, SECTION_SLOT
+from tools.lib.minigames import table_moved
 from tools.lib.paths import MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR
 from tools.patches.apply_star_shuffle_bet_patch import edit_bank
 from tools.lib.messages import encode, record
@@ -272,7 +272,7 @@ def build_copy(dol, address):
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    if struct.unpack_from(">I", dol, 0x48 + 4 * SECTION_SLOT)[0] != NEW_BASE:
+    if not table_moved(dol):
         raise SystemExit("Run apply_mgtable_move_patch.py first: the old MgDataTbl is only free code space once it is relocated")
     if CAVES_END > DEAD_END or CAVE_SHOW < cb.OUTCOME_END:
         raise RuntimeError("Boo caves overlap the Castaway Bay wheel code or run past the dead MgDataTbl")

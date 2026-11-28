@@ -15,7 +15,7 @@ import struct
 
 from tools.lib.paths import DOL
 from tools.lib.dol import dol_offset, encode_branch
-from tools.lib.minigames import NEW_BASE
+from tools.lib.minigames import CAVE_BASE
 from tools.lib.ppc import (
     Asm, BLR, LBZ, LWZ, MFLR, MTLR, STW, STWU, i_add, i_addi, i_cmpwi, i_lis, i_mem, i_mr, i_mulli, i_x,
     ha, lo,
@@ -47,7 +47,7 @@ CAVE_RANK = 0x80004754  # 0x90 bytes
 CAVE_PROMPT = 0x80004854  # 0x90 bytes: prompt, amount and paid-message hooks
 CAVE_AMOUNT = CAVE_PROMPT + 0x28
 CAVE_PAID_MESSAGE = CAVE_PROMPT + 0x4C
-FLAG = NEW_BASE + 0x3388  # spare word after the "%d" string of the Star Shuffle patch: 1 rich, 2 underdog
+FLAG = CAVE_BASE + 0x3388  # spare word after the "%d" string of the Star Shuffle patch: 1 rich, 2 underdog
 
 GW_SYSTEM = 0x80283290
 GW_PLAYER = 0x80282E70

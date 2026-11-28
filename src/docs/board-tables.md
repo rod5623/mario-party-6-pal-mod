@@ -58,7 +58,7 @@ All addresses are PAL. Function names in brackets are US (E01) decomp names for 
     `0x80008FF4`, `0x80009458`, `0x80009B6C`). Grepping for the label finds only the first 3: missing the
     others panicked at boot (`dvd.c:205` File Open Error). When moving any table, also grep for its
     offset from nearby labels.
-  - **Done (step `pagoda_board`):** the table is copied into DOL section 19 (`0x802FA1C0`) with
+  - **Done (step `pagoda_board`):** the table is copied into DOL section 20 (`0x803009A0`, 384 slots) with
     dir 261 = `data/w07.bin` (Pagoda Peak's archive), and the 3 references point at the copy. The
     vanilla table stays in place unused, so `board_tables_dump` still reports it as 261 entries.
     HuDataInit counts the dirs (`DataDirMax`) and writes each file's disc entry into the table, so
