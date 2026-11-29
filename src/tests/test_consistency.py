@@ -191,10 +191,10 @@ def bundles():
         match = re.fullmatch(r"`--only ([a-z0-9_ ]+)`", command)
         if match:
             found[name] = match.group(1).split()
-    # the Unlucky Star row is prose: "the E. Gadd's Garage steps plus `random_bonus minigame_wins unlucky`"
-    unlucky = [r for r in table("### Bundles") if r[0] == "Unlucky Star"]
+    # the Rigged Star row is prose: "the E. Gadd's Garage steps plus `random_bonus minigame_wins unlucky`"
+    unlucky = [r for r in table("### Bundles") if r[0] == "Rigged Star"]
     assert unlucky and "E. Gadd's Garage steps plus" in unlucky[0][1]
-    found["Unlucky Star"] = found["E. Gadd's Garage"] + ticked(unlucky[0][1])[0].split()
+    found["Rigged Star"] = found["E. Gadd's Garage"] + ticked(unlucky[0][1])[0].split()
     return found
 
 

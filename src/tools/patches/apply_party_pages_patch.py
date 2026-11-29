@@ -83,6 +83,8 @@ EMPTY_ICON = MDPARTY_FILES      # the icon of a page slot with no board
 EXTRA_BOARDS = (
     ExtraBoard(board_no=11, overlay=0x70, icon=MDPARTY_FILES + 1, disc_day=MDPARTY_FILES + 2,
                disc_night=MDPARTY_FILES + 3),    # Pagoda Peak (apply_pagoda_board_patch.py)
+    ExtraBoard(board_no=12, overlay=0x79, icon=MDPARTY_FILES + 4, disc_day=MDPARTY_FILES + 5,
+               disc_night=MDPARTY_FILES + 6),    # Bowser's Pinball Machine (apply_pinball_board_patch.py)
 )
 NEW_FILES = MDPARTY_FILES + 1 + 3 * len(EXTRA_BOARDS)
 DESC_FIRST = 15                 # bank 2 record of extra board 0's description (0x20009 + 6)

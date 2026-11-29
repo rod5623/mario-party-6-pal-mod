@@ -9,7 +9,7 @@ backups/*
 
 # Local working copies
 build-snapshot-*/
-root-backup/
+root-backup*/
 
 # Dolphin captures (game data: memory dumps, FIFO recordings)
 FIFO-*/
@@ -22,6 +22,7 @@ FIFO-*/
 *.gcm
 *.rvz
 *.ciso
+*.wbfs
 
 # Editors and OS
 .vscode/

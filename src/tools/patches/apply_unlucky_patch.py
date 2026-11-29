@@ -1,9 +1,10 @@
-"""Unlucky Star counter: coins + 30 x Stars lost to bad luck, in GwPlayer+0x104.
+"""Rigged Star counter (formerly the Unlucky Star): coins + 30 x Stars lost to bad luck,
+in GwPlayer+0x104. The step, file and symbols keep the old "unlucky" name.
 
 GwPlayer+0x104 is coinGraph[51], which nothing uses (resultDll writes graph[turn-1] only
 while turn < 52, and the results screen reads graph[0..turnMax], turnMax <= 50). It is
 reset at board start by apply_random_bonus_patch.py (stw r5,0x104 in its board-init cave),
-which also adds the Unlucky Star (award 7) to the ceremony.
+which also adds the Rigged Star (award 7) to the ceremony.
 
 Every board coin and Star change ends in two setters:
   * coins: fn_8003CDA8, `sth r31,0x1c(r3)` at 0x8003CE3C  -> cave_coin
@@ -12,6 +13,10 @@ Both call unl_note, which adds any decrease to +0x104 (capped at 9999) only when
 bad luck:
   * a red space: 0x80176AC4 `bl fn_8015EC7C` (the -3 coin space handler) -> cave_red,
     which sets unl_flag around the call;
+  * a pass-over trap orb (ids 20-24: the only rows of the orb table lbl_80268500 with an
+    immediate handler at +8). fn_801D44B8 calls that handler with `bctrl` at 0x801D4908
+    in the movement process and returns without starting an event process, so the slot
+    check below never sees it -> cave_imm sets unl_flag around the call;
   * or the current process (or one of its parents) is an orb/space event process from
     the slot table lbl_802DC2E0 (started by fn_801D5EB4, param block at process+0x12C:
     +0 player, +8 event id), and the event is
@@ -47,6 +52,7 @@ HOOK_COIN, WORD_COIN = 0x8003CE3C, 0xB3E3001C   # sth r31, 0x1c(r3)
 HOOK_STAR, WORD_STAR = 0x8003CF8C, 0xB0850030   # sth r4, 0x30(r5)
 HOOK_RED = 0x80176AC4                            # bl fn_8015EC7C
 FN_RED = 0x8015EC7C
+HOOK_IMM, WORD_IMM = 0x801D4908, 0x4E800421      # bctrl (pass-over orb immediate handler)
 
 SYMBOLS = {
     "SLOTS": 0x802DC2E0,      # event process slots (8)
@@ -181,6 +187,25 @@ cave_red:
     addi r1, r1, 0x10
     blr
 
+    .globl cave_imm
+# replaces `bctrl` at 0x801D4908: CTR = the orb's immediate handler, r3 = its param block.
+# Only r0 and r4 are touched before the call; the caller ignores the return value.
+cave_imm:
+    stwu r1, -0x10(r1)
+    mflr r0
+    stw r0, 0x14(r1)
+    lis r4, unl_flag@ha
+    li r0, 1
+    stw r0, unl_flag@l(r4)
+    bctrl
+    lis r4, unl_flag@ha
+    li r0, 0
+    stw r0, unl_flag@l(r4)
+    lwz r0, 0x14(r1)
+    mtlr r0
+    addi r1, r1, 0x10
+    blr
+
     .balign 4
     .globl unl_flag
 unl_flag:
@@ -215,7 +240,7 @@ def assemble():
 def main():
     code, syms = assemble()
     if CAVE + len(code) > CAVE_END:
-        raise SystemExit(f"Unlucky code is {len(code):#x} bytes, room for {CAVE_END - CAVE:#x}")
+        raise SystemExit(f"Rigged Star code is {len(code):#x} bytes, room for {CAVE_END - CAVE:#x}")
     dol = bytearray(DOL.read_bytes())
     if struct.unpack_from(">I", dol, 0x48 + 4 * morph.SECTION)[0] != morph.CODE_BASE:
         raise SystemExit("DOL section 17 is missing: run apply_egadd_morpher_patch.py first")
@@ -225,6 +250,7 @@ def main():
         (HOOK_STAR, WORD_STAR, encode_branch(HOOK_STAR, syms["cave_star"])),
         (HOOK_RED, encode_branch(HOOK_RED, FN_RED, link=True),
          encode_branch(HOOK_RED, syms["cave_red"], link=True)),
+        (HOOK_IMM, WORD_IMM, encode_branch(HOOK_IMM, syms["cave_imm"], link=True)),
     )
     for address, original, hooked in hooks:
         current = struct.unpack_from(">I", dol, dol_offset(dol, address))[0]
@@ -242,8 +268,8 @@ def main():
     for address, _, hooked in hooks:
         struct.pack_into(">I", dol, dol_offset(dol, address), hooked)
     DOL.write_bytes(dol)
-    print(f"Unlucky counter: {len(code):#x} bytes at {CAVE:#x}; hooks at "
-          f"{HOOK_COIN:#x}, {HOOK_STAR:#x}, {HOOK_RED:#x}")
+    print(f"Rigged Star counter: {len(code):#x} bytes at {CAVE:#x}; hooks at "
+          f"{HOOK_COIN:#x}, {HOOK_STAR:#x}, {HOOK_RED:#x}, {HOOK_IMM:#x}")
 
 
 if __name__ == "__main__":

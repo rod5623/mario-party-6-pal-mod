@@ -90,11 +90,16 @@ STEPS = [
     "egadd_morpher",  # Orb Morpher rewards by orb count: adds DOL section 17 (0x802F8DA0, arena clamp raised), chains w02Dll.rel after egadd_shuffle, reuses bank 0x30 records 8/10/22 (all languages) + 9 (eng)
     "egadd_robots",  # two robot cards + the spare change event (nodes 114/115): chains the wheel's pass/init hooks, DOL section 17 after egadd_morpher, bank 0x30 records 34-42, w02 file 58 and spaces (root/data)
     "egadd_miracle_space",  # E. Gadd's Garage space 27 (turntable, below the hub) blue -> Miracle; writes root/data/w02*.bin only
-    "unlucky",  # Unlucky Star counter: DOL section 17 after egadd_robots; hooks the coin/Star setters (reset + award in random_bonus)
-    "clone_board",  # board 11 = a copy of Snowflake Lake (w07dll.rel in overlay slot 0x70): DOL section 18 (text slot 2) follows section 17; hooks mdpresultdll after random_bonus rebuilt it; owns mdpartydll.rel
-    "pagoda_peak",  # board 11 gets MP7 Pagoda Peak's music (track 111, after closecall's 110), logo (board*.bin file 189, after castaway_wheel) and welcome text; moves 4 tables into section 18 after clone_board's code
+    "unlucky",  # Rigged Star counter: DOL section 17 after egadd_robots; hooks the coin/Star setters (reset + award in random_bonus)
+    "clone_board",  # board 11 = a copy of Snowflake Lake (w07dll.rel in overlay slot 0x70): DOL section 18 (text slot 2) follows section 17, and section 21 (text slot 5) follows mgtable_move's 20; hooks mdpresultdll after random_bonus rebuilt it; owns mdpartydll.rel
+    "pagoda_peak",  # board 11 gets MP7 Pagoda Peak's music (track 111, after closecall's 110), logo (board*.bin file 189, after castaway_wheel) and welcome text; moves 4 tables into clone_board's section 21
     "pagoda_board",  # board 11's own archive w07.bin (data dir 261): the data dir table moves into section 20 (mgtable_move); its path goes in DOL section 19 (text slot 3), which follows section 18, so after pagoda_peak; also replaces clone_board's w07dll.rel with the C board REL (no ninja)
+    "pinball_board",  # board 12 (Bowser's Pinball Machine) on the board select as a Snowflake Lake clone: its description and mdparty.bin; the overlay, sound group and REL copy are clone_board's, the table rows pagoda_peak's and pagoda_board's, so after pagoda_board
     "mp7_minigames",  # MP7 minigames on their own translated RELs (tools/mp7port): overlay 131+, data dir 262+, table entry 89+, track 112+, all after pagoda_board/pagoda_peak/closecall's; never runs ninja
+    "pinball_archive",  # board 12's archive w08.bin and C board REL (replaces clone_board's w08dll.rel); its data dir is the first after mp7_minigames' (generated into the REL), so after it and pinball_board; no ninja
+    "pinball_friend",  # board 12's Friend spaces: atlas cell, draw hook in DOL section 21; always-Bowser space hooks in section 19; message bank 0x4C after pagoda_board's 0x4B; the event is in pinball_archive's REL
+    "pinball_identity",  # board 12's logo, welcome line, results label, orb list and music: its track and logo file follow mp7_minigames' (and its capsule and label entries pagoda_board's)
+    "pinball_snagbag",  # the Snag Bag orb (id 9): DOL section 19 hooks (after pagoda_board's) and a row in board 12's orb list, which pinball_identity rewrites, so after it
 ]
 TEST_AIDS = ["battle_always", "duel_test_aid", "closecall_always"]  # appended last when requested
 

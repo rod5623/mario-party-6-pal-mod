@@ -47,7 +47,8 @@ w07.bin, in FILES order (pagoda.h FILE_* must match; tests/test_pagoda_files.py 
 Every file is stored zlib-compressed (mpdata.pack_file).
 
 Orb list: board 11 gets its own row {11, 0x140057} in a copy of the orb list table (0x80267D20) moved
-to section 19 (0x802FAA00; its one reference, 0x801C7EF0, re-pointed), and clone_board's 11 -> 3 alias
+to section 19 (0x802FAA00, room for 16 rows; its one reference, 0x801C7EF0, re-pointed; every board of
+tools.lib.extra_boards with an orb list gets a row), and clone_board's extra-board alias
 on mbCapListRead's board read (0x801C7F0C) goes back to the original clrlwi. The list itself is
 capsule.bin entry 87 (0x140057, after castaway_wheel's 86): Snowflake Lake's list (entry 0x4D) without
 the Snack orb (orb id 0x1E). Star Trap is still appended at run time (star_trap_orb's hook).
@@ -61,6 +62,13 @@ REL sets at init and clears at kill (cannon.c); with no hook the exec stub ends 
 Peak's list gets a row for it: prices 10/10/10 and weight 15 in all 12 columns (about 13% per pick, like
 Mushroom or Warp Pipe; see CANNON_WEIGHTS).
 
+The first board load of a new game read Snowflake Lake's orb list (found 2026-11-29, Snag Bag test): the board select
+calls mbSaveInit with the aliased board number (clone_board's party_reset read), so GwSystem holds 3 until
+mbObjectSetup stores the real number, and mbObjectSetup reads the orb list (mbev_CapInit at 0x8014AAB0) before that
+store (0x8014AB4C). Every reload after a minigame already held the real number. That call now goes through a cave
+(ORB_BOARD_CAVE, section 19) that stores mbObjectSetup's board argument into GwSystem+8 first, as mbObjectSetup does
+30 instructions later; vanilla boards store the number they already hold.
+
 CPU use of the Cannon (2c-bis stage 3): mbCapComChanceGet (fn_801C938C, used by mbCapSelectComGet and
 mbCapSelectDeleteComGet) looks the orb up in the CPU orb table (0x8026753C: rows of 0x2E bytes, an orb id then 11
 characters x {s16 chance, u8 condition code, pad}, ended by id -1) and returns -1 (never) when it has no row. The
@@ -73,8 +81,10 @@ rejoins the common ending (0x801C9848: mode 0 use = chance, 1 = the table's, 2 t
 Results: the party results screen shows the board's name label as bank `board` of mdpresult.bin's label
 sprite (files 89-93, one per language; tools/pagoda/label.py). Each gets a 7th label, Pagoda Peak's (MP7's
 lettering on MP6's pill), as bank 6, and mdpresultdll's `mr r5,r30` before HuSprBankSet (vanilla .text 0x18FB4)
-calls a stub at 0x802FAA80: `lis r5,0x8028; lbz r5,0x3298(r5); clrlwi r5,r5,27; cmplwi r5,11; li r5,6;
-beqlr; mr r5,r30; blr` (the site is found by its words: random_bonus's rebuild of the REL moves it). Everything else on that screen keeps clone_board's alias, so board 11's results
+calls a lookup in DOL section 21 (clone.LABEL_LOOKUP, 0x803032A0): `lis r5,0x8028; lbz r5,0x3298(r5); clrlwi r5,r5,27`, then
+per board `cmplwi r5,N; bne +12; li r5,bank; blr`, then `mr r5,r30; blr` (the site is found by its words:
+random_bonus's rebuild of the REL moves it). The first version was one case for board 11 at 0x802FAA80 in this
+section, which an earlier build's REL may still call (re-pointed). Everything else on that screen keeps clone_board's alias, so board 11's results
 tables and save records still count under Snowflake Lake (the user's choice, 2026-11-25).
 
 Text: MP7 bank 0x14 (Pagoda Peak's 57 records, each language from the matching MP7 messdata file, converted
@@ -91,9 +101,11 @@ its half-disc by day / night; slot 0's banner files (0x32-0x36, one per language
 lettering as bank 1. The new pictures are C8, and the vanilla half-disc pictures (0x04-0x11) are re-encoded as C8,
 because the first build (RGB5A3) ran the party menu's heap out of memory (select_art.py's docstring). Bank 2 record 15 (empty in vanilla; the description of the first extra board) becomes
 MP7's own board-select line (MP7 bank 8 record 5, "Climb to the top of this one-track mountain road!").
-mdparty.bin is rebuilt from the original each run (no other step writes it).
+mdparty.bin is rebuilt from the original each run by tools.lib.board_select_files for all boards (this step
+passes Pagoda Peak's art, tools/pagoda/board_art.py).
 
-Board REL: src/REL/w07Dll/*.c (built by tools/pagoda/build_pagoda_rel.py, without ninja) replaces the Snowflake
+Board REL: src/REL/w07Dll/*.c (built by tools/pagoda/build_pagoda_rel.py, without ninja; the registry names
+the source folder and REL file) replaces the Snowflake
 Lake copy clone_board writes as files/dll/w07dll.rel. What each event does is in its C file's header.
 Character motions: MP7's fanning and chest motions (MP7 <char>.bin 0x82, 0x83, 0x89, 0x8B) become files 126-129
 of each of the 11 MP6 <char>mot.bin, for Blazing Rock (pagoda.h). No other step writes those archives.
@@ -115,22 +127,23 @@ import shutil
 import struct
 from dataclasses import dataclass
 
-from PIL import Image
-
-from tools.lib import mp7, mpdata
-from tools.lib.board_tables import BOARD_NO_READS, NEW_BOARD_NO, clrlwi27
+from tools.lib import board_select_files, extra_boards, mp7, mpdata
+from tools.lib.board_tables import BOARD_NO_READS, clrlwi27
 from tools.lib.dol import dol_offset, encode_branch, replace_bytes
 from tools.lib.minigames import DATA_DIR_SLOTS, DATA_DIR_TABLE, table_moved
 from tools.lib import messages
 from tools.lib.messages import edit_bank, set_bank
 from tools.lib.paths import DATA_ORIG, DATA_OUT, DOL, MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR, REL_DIR
 from tools.lib.ppc import ha, lo
-from tools.lib.rel import R_PPC_REL24, add_calls, check_words, import_blocks, text_base, walk_relocs
-from tools.pagoda import build_pagoda_rel, label, mp7_text, select_art, spaces
+from tools.lib.rel import R_PPC_REL24, add_calls, check_words, import_blocks, retarget_call, text_base, walk_relocs
+from tools.pagoda import build_pagoda_rel, label, mp7_text, spaces
 from tools.patches import apply_clone_board_patch as clone
 from tools.patches import apply_mgtable_move_patch as mg
 from tools.patches import apply_party_pages_patch as pages
 from tools.patches import apply_star_trap_orb_patch as trap
+
+PAGODA = extra_boards.PAGODA_PEAK
+NEW_BOARD_NO = PAGODA.board_no
 
 # --- DOL ----------------------------------------------------------------------------------------------
 SECTION = 3                     # text slot
@@ -155,19 +168,22 @@ ADDI_R0_R4_4 = 0x38040004
 # The orb list table (mbCapListRead): {board, capsule.bin data number} rows, ended by -1. One reference.
 ORB_TABLE, ORB_ROWS = 0x80267D20, 11
 ORB_REFERENCE = 0x801C7EF0      # lis r3 / addi r31,r3
-NEW_ORB_TABLE = CODE_BASE + 0x860   # 0x802FAA00, after the data dir table; 13 rows
-NEW_ORB_TABLE_END = NEW_ORB_TABLE + 8 * (ORB_ROWS + 2)
+NEW_ORB_TABLE = CODE_BASE + 0x860   # 0x802FAA00, after the data dir table
+ORB_TABLE_ROWS = 16                 # up to the first version's label stub: 11 vanilla rows, the boards', the terminator
+NEW_ORB_TABLE_END = NEW_ORB_TABLE + 8 * ORB_TABLE_ROWS
 # Results label: mdpresultdll's `mr r5,r30` (r30 = the stored, aliased board number) before
-# HuSprBankSet(group, 1, r5) becomes bl LABEL_STUB, which picks bank PAGODA_LABEL_BANK for board 11. The site
+# HuSprBankSet(group, 1, r5) becomes bl LABEL_STUB, which picks each extra board's label bank. The site
 # is .text 0x18FB4 in the vanilla REL, but random_bonus rebuilds mdpresultdll and moves it (0x19118 in its
 # build), so it is found by its words: lha r3,0(r31); li r4,1; mr r5,r30; bl (HuSprBankSet, relocated).
 RESULT_REL = "mdpresultdll.rel"
 LABEL_SITE_WORD = 0x7FC5F378    # mr r5, r30
 LABEL_PATTERN = (0xA87F0000, 0x38800001, LABEL_SITE_WORD, 0x48000001)
 LABEL_PATTERN_SITE = 2          # index of the hooked word in LABEL_PATTERN
-LABEL_STUB = CODE_BASE + 0x8E0  # 0x802FAA80
+FIRST_LABEL_STUB = CODE_BASE + 0x8E0    # 0x802FAA80: the first version (board 11 only); no longer written
+LABEL_STUB = clone.LABEL_LOOKUP         # section 21
 GW_BOARD_NO = 0x80283298        # GwSystem + 8, board number in the low 5 bits
-PAGODA_LABEL_BANK = 6
+PAGODA_LABEL_BANK = PAGODA.label_bank
+BNE_NEXT = 0x4082000C           # bne +12: skip the case's li and blr
 # The Cannon orb (orb id 8): two hook words the board REL fills (pagoda.h PAGODA_CANNON_*_HOOK), and the stubs the
 # orb's event row points at.
 CANNON_ID = 8
@@ -191,10 +207,14 @@ CANNON_COM_HOOK = CANNON_HOOKS + 8              # 0x802FAAA8: PagodaCannonComCha
 CANNON_COM_STUB = (NEW_COM_TABLE_END + 0x1F) & ~0x1F   # 0x802FAF60
 COM_SWITCH, COM_SWITCH_DEFAULT = 0x802680B0, 0x801C9848   # orb-id jump table; its "no adjustment" case
 COM_CODE_NONE = 0x20
+# mbObjectSetup's call of mbev_CapInit, which reads the orb list before the board number is stored
+CAP_INIT_SITE, CAP_INIT = 0x8014AAB0, 0x801D5A30
+ORB_BOARD_CAVE = CODE_BASE + 0x120       # 0x802FA2C0, after pinball_snagbag's stubs
 # MP7's CPU row for the Cannon (MP7 orb 5), its first 11 characters (MP6's 11, same order)
 CANNON_COM_CHANCES = (30, 30, 10, 50, 10, 30, 10, 10, 50, 10, 50)
 ORB_EVENT_EMPTY = (0, 0, 0, 0, 0, 0xFFFFFFFF, 0)
-assert PATH_ADDR + 0x20 <= NEW_ORB_TABLE and NEW_ORB_TABLE_END <= LABEL_STUB and LABEL_STUB + 0x20 <= CANNON_HOOKS
+assert PATH_ADDR + 0x20 <= NEW_ORB_TABLE and NEW_ORB_TABLE_END <= FIRST_LABEL_STUB
+assert FIRST_LABEL_STUB + 0x20 <= CANNON_HOOKS
 assert CANNON_HOOKS + 12 <= CANNON_EXEC_STUB and CANNON_KILL_STUB + 0x18 <= NEW_COM_TABLE
 assert CANNON_COM_STUB + 0x24 <= CODE_END
 
@@ -454,25 +474,32 @@ def base_read_words():
     return out
 
 
-def orb_rows(dol):
+def orb_rows(dol, registry=None):
     """The moved orb list table: the vanilla rows, {11, ORB_LIST}, the terminator."""
     start = dol_offset(dol, ORB_TABLE)
     rows = [struct.unpack_from(">iI", dol, start + 8 * i) for i in range(ORB_ROWS + 1)]
     if [r[0] for r in rows] != list(range(ORB_ROWS)) + [-1]:
         raise RuntimeError(f"Unexpected orb list table: {rows}")
-    rows = rows[:-1] + [(NEW_BOARD_NO, ORB_LIST), rows[-1]]
-    return b"".join(struct.pack(">iI", *r) for r in rows)
+    rows = rows[:-1] + [(b.board_no, b.orb_list or rows[clone.ALIAS][1]) for b in (extra_boards.BOARDS if registry is None else registry)] + [rows[-1]]
+    if len(rows) > ORB_TABLE_ROWS:
+        raise RuntimeError(f"{len(rows)} orb list rows don't fit the {ORB_TABLE_ROWS} the table has room for")
+    return b"".join(struct.pack(">iI", *r) for r in rows).ljust(8 * ORB_TABLE_ROWS, b"\0")
 
 
-def label_stub():
-    return [0x3C000000 | (5 << 21) | (GW_BOARD_NO >> 16),              # lis r5, 0x8028
-            (34 << 26) | (5 << 21) | (5 << 16) | (GW_BOARD_NO & 0xFFFF),  # lbz r5, 0x3298(r5)
-            clrlwi27(5, 5),
-            (10 << 26) | (5 << 16) | NEW_BOARD_NO,                       # cmplwi r5, 11
-            (14 << 26) | (5 << 21) | PAGODA_LABEL_BANK,                  # li r5, 6
-            0x4D820020,                                                  # beqlr
-            LABEL_SITE_WORD,                                             # mr r5, r30
-            0x4E800020]                                                  # blr
+def label_stub(registry=None):
+    """Load the board number, then per extra board `cmplwi r5,N; bne +12; li r5,bank; blr`; any other board keeps
+    the stored (aliased) number."""
+    words = [0x3C000000 | (5 << 21) | (GW_BOARD_NO >> 16),              # lis r5, 0x8028
+             (34 << 26) | (5 << 21) | (5 << 16) | (GW_BOARD_NO & 0xFFFF),  # lbz r5, 0x3298(r5)
+             clrlwi27(5, 5)]
+    for b in (b for b in (extra_boards.BOARDS if registry is None else registry) if b.label_bank is not None):
+        words += [(10 << 26) | (5 << 16) | b.board_no,                    # cmplwi r5, N
+                  BNE_NEXT,
+                  (14 << 26) | (5 << 21) | b.label_bank,                  # li r5, bank
+                  0x4E800020]                                             # blr
+    words += [LABEL_SITE_WORD, 0x4E800020]                                # mr r5, r30; blr
+    assert 4 * len(words) <= clone.BOARD_TABLES - clone.LABEL_LOOKUP, "too many extra boards for the label lookup"
+    return words
 
 
 def cannon_stubs():
@@ -521,10 +548,23 @@ def cannon_rows():
     return data, event
 
 
+def orb_board_cave():
+    """Store mbObjectSetup's board argument (its frame +8; r1 is still its frame) into GwSystem+8, then go on to
+    mbev_CapInit. r0, r3 and r4 are free at a call."""
+    words = [0x80010008,                                        # lwz r0, 8(r1)
+             0x3C600000 | ha(GW_BOARD_NO - 8),                  # lis r3, GwSystem@ha
+             0x38630000 | lo(GW_BOARD_NO - 8),                  # addi r3, r3, GwSystem@l
+             0x88830008,                                        # lbz r4, 8(r3)
+             0x500406FE,                                        # rlwimi r4, r0, 0, 27, 31
+             0x98830008]                                        # stb r4, 8(r3)
+    words.append(encode_branch(ORB_BOARD_CAVE + 4 * len(words), CAP_INIT))
+    return words
+
+
 def write_new(dol, address, blob, what):
     start = dol_offset(dol, address)
     if bytes(dol[start:start + len(blob)]) not in (bytes(len(blob)), blob):
-        raise RuntimeError(f"Section 19 at {address:#010x} ({what}) holds unexpected bytes")
+        raise RuntimeError(f"{what} at {address:#010x} holds unexpected bytes")
     dol[start:start + len(blob)] = blob
 
 
@@ -539,13 +579,15 @@ def patch_dol():
     for site, (original, patched) in base_read_words().items():
         replace_bytes(dol, dol_offset(dol, site), struct.pack(">3I", *original), struct.pack(">3I", *patched),
                       f"data dir table read at {site:#010x}")
-    write_new(dol, NEW_ORB_TABLE, orb_rows(dol), "orb list table")
+    clone.write_derived(dol, NEW_ORB_TABLE, 8 * ORB_TABLE_ROWS, lambda boards: orb_rows(dol, boards), "orb list table")
     repoint(dol, ORB_REFERENCE, ORB_TABLE, NEW_ORB_TABLE)
     read = next(r for r in BOARD_NO_READS if r.name == "orb_list")
     replace_bytes(dol, dol_offset(dol, read.where),
                   struct.pack(">I", encode_branch(read.where, clone.stub_address(read.rd, read.rs), link=True)),
                   struct.pack(">I", clrlwi27(read.rd, read.rs)), "orb list board read (clone board alias)")
-    write_new(dol, LABEL_STUB, struct.pack(">8I", *label_stub()), "results label stub")
+    clone.write_derived(dol, LABEL_STUB, clone.BOARD_TABLES - clone.LABEL_LOOKUP,
+                        lambda boards: struct.pack(f">{len(label_stub(boards))}I", *label_stub(boards)),
+                        "results label lookup")
     hooks = dol_offset(dol, CANNON_HOOKS)
     if bytes(dol[hooks:hooks + 12]) != bytes(12):
         raise RuntimeError(f"Section 19 at {CANNON_HOOKS:#010x} (Cannon hooks) is not zero")
@@ -559,6 +601,10 @@ def patch_dol():
     entry = dol_offset(dol, COM_SWITCH + 4 * CANNON_ID)
     replace_bytes(dol, entry, struct.pack(">I", COM_SWITCH_DEFAULT), struct.pack(">I", CANNON_COM_STUB),
                   "CPU orb switch entry for the Cannon")
+    cave = orb_board_cave()
+    write_new(dol, ORB_BOARD_CAVE, struct.pack(f">{len(cave)}I", *cave), "board number cave")
+    replace_bytes(dol, dol_offset(dol, CAP_INIT_SITE), struct.pack(">I", encode_branch(CAP_INIT_SITE, CAP_INIT, link=True)),
+                  struct.pack(">I", encode_branch(CAP_INIT_SITE, ORB_BOARD_CAVE, link=True)), "mbObjectSetup's mbev_CapInit")
     data, event = cannon_rows()
     for table, words, empty, row in ((ORB_DATA, ORB_DATA_WORDS, ORB_DATA_EMPTY, data),
                                      (ORB_EVENTS, ORB_EVENT_WORDS, ORB_EVENT_EMPTY, event)):
@@ -624,67 +670,26 @@ def write_orb_list():
     vanilla, offsets = mpdata.read_archive(DATA_ORIG / CAPSULE)
     ours = [trap.compress_entry(orb_list(mpdata.read_file(vanilla, offsets, ORB_SOURCE))),
             trap.compress_entry(mp7_cannon_model())]
-    if not CAPSULE_ENTRIES <= len(entries) <= CAPSULE_ENTRIES + len(ours):
+    if len(entries) < CAPSULE_ENTRIES:
         raise SystemExit(f"{source}: {len(entries)} entries, expected {CAPSULE_ENTRIES} "
                          "(run apply_star_trap_orb_patch.py and apply_castaway_wheel_patch.py first)")
-    # entries after castaway_wheel's are an earlier build of this step: the orb list, then the Cannon model
-    for i, entry in enumerate(entries[CAPSULE_ENTRIES:]):
+    # entries after castaway_wheel's are an earlier build of this step (the orb list, then the Cannon model); any
+    # after those are later boards' and are kept
+    later = entries[CAPSULE_ENTRIES + len(ours):]
+    for i, entry in enumerate(entries[CAPSULE_ENTRIES:CAPSULE_ENTRIES + len(ours)]):
         payload = mpdata.read_file(trap.pack_capsule([entry]), [8], 0)
         if not (is_orb_list(payload) if i == 0 else payload.startswith(b"HSFV037")):
             raise RuntimeError(f"{source}: entry {CAPSULE_ENTRIES + i} is not one of pagoda_board's")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(trap.pack_capsule(entries[:CAPSULE_ENTRIES] + ours))
+    out.write_bytes(trap.pack_capsule(entries[:CAPSULE_ENTRIES] + ours + later))
     print(f"data/{CAPSULE}: Pagoda Peak's orb list as entry {CAPSULE_ENTRIES} ({ORB_LIST:#x}), Snowflake Lake's "
           f"without orb(s) {', '.join(hex(o) for o in REMOVED_ORBS)} plus the Cannon; the Cannon model "
           f"(MP7 capsule.bin {MP7_CANNON_MODEL}) as entry {CAPSULE_ENTRIES + 1} ({CANNON_MODEL:#x})")
 
 
 def write_board_select():
-    """mdparty.bin from the original: the page-2 files appended and Pagoda Peak's banner bank (module docstring)."""
-    data, offsets = mpdata.read_archive(DATA_ORIG / MDPARTY)
-    if len(offsets) != pages.MDPARTY_FILES:
-        raise RuntimeError(f"{MDPARTY}: {len(offsets)} files, expected {pages.MDPARTY_FILES}")
-    index = next(i for i, b in enumerate(pages.EXTRA_BOARDS) if b.board_no == NEW_BOARD_NO)
-    board = pages.EXTRA_BOARDS[index]
-    order = (pages.EMPTY_ICON, board.icon, board.disc_day, board.disc_night)
-    if list(order) != list(range(pages.MDPARTY_FILES, pages.NEW_FILES)):
-        raise RuntimeError("apply_party_pages_patch.py's file numbers no longer match this step's")
-    disc = select_art.DISC_FILE
-    blobs = {i: mpdata.read_file(data, offsets, i) for i in (*select_art.ICON_FILES, disc, disc + 1)}
-    icons = [select_art.image(blobs[i]) for i in select_art.ICON_FILES]
-    render = select_art.load_render()
-    day, night = select_art.disc_pictures(render, select_art.image(blobs[disc]))
-    icon_blob = blobs[select_art.ICON_FILES[0]]
-    half, full = select_art.HALF, (0, 0, select_art.HALF, select_art.HALF)
-    ew, eh = select_art.EMPTY_SIZE
-    empty = select_art.empty_picture(icons).resize(select_art.EMPTY_SIZE, Image.LANCZOS)
-    new = [select_art.c8_sprite(icon_blob, empty, [(0, 0, ew // 2, eh), (ew // 2, 0, ew // 2, eh)]),
-           select_art.c8_sprite(icon_blob, select_art.icon_picture(render, icons),
-                                [full, (half, 0, half, half)]),
-           select_art.c8_sprite(blobs[disc], day, [full]),
-           select_art.c8_sprite(blobs[disc + 1], night, [full])]
-    # memory: the vanilla half-discs and sun / moon as C8 too (select_art's docstring)
-    for number in select_art.VANILLA_DISCS:
-        blob = mpdata.read_file(data, offsets, number)
-        data, offsets = mpdata.replace_file(data, offsets, number,
-                                            select_art.c8_sprite(blob, select_art.image(blob), [full]))
-    slot, page = index % pages.SLOTS, 1 + index // pages.SLOTS
-    first = select_art.BANNER_FIRST + select_art.LANGUAGES * slot
-    for language, language_file in enumerate(label.LABEL_FILES.values()):
-        number = first + language
-        blob = mpdata.read_file(data, offsets, number)
-        if select_art.bank_count(blob) != page:
-            raise RuntimeError(f"{MDPARTY} file {number:#x}: {select_art.bank_count(blob)} banks, expected {page}")
-        w, h = select_art.bitmap(blob)[:2]
-        banner = select_art.banner_picture(label.mp7_name(language_file), (w, h))
-        data, offsets = mpdata.replace_file(data, offsets, number, select_art.add_bank(blob, banner))
-    data, offsets = mpdata.append_files(data, offsets, new)
-    out = DATA_OUT / MDPARTY
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(data)
-    print(f"data/{MDPARTY}: board select files {pages.MDPARTY_FILES}-{pages.NEW_FILES - 1} (empty icon, Pagoda "
-          f"Peak's icon, half-disc day / night) and its banner as bank {page} of files {first:#x}-{first + 4:#x}; "
-          f"half-discs {select_art.VANILLA_DISCS[0]:#x}-{select_art.VANILLA_DISCS[-1]:#x} as C8")
+    """mdparty.bin for every extra board (tools.lib.board_select_files); only Pagoda Peak has its own art so far."""
+    board_select_files.write(pages, board_select_files.providers(), list(label.LABEL_FILES.values()))
 
 
 def write_labels():
@@ -694,7 +699,10 @@ def write_labels():
     for number, language_file in label.LABEL_FILES.items():
         original = mpdata.read_file(vanilla, vanilla_offsets, number)
         patched = label.label_sprite(original, language_file)
-        if mpdata.read_file(data, offsets, number) not in (original, patched):
+        current = mpdata.read_file(data, offsets, number)
+        if current != original and label.starts_with(current, patched):
+            continue                    # later boards' labels follow Pagoda Peak's
+        if current not in (original, patched):
             raise RuntimeError(f"{MDPRESULT} file {number} is neither vanilla nor Pagoda Peak's label sprite")
         data, offsets = mpdata.replace_file(data, offsets, number, patched)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -706,10 +714,12 @@ def write_labels():
 def label_site(rel):
     """.text offset of the results label hook: the existing call to LABEL_STUB, else the one match of
     LABEL_PATTERN."""
-    hooked = [cursor for _, section, cursor, kind, _, addend in walk_relocs(rel, import_blocks(rel)[0])
-              if section == 1 and kind == R_PPC_REL24 and addend == LABEL_STUB]
+    hooked = [(cursor, addend) for _, section, cursor, kind, _, addend in walk_relocs(rel, import_blocks(rel)[0])
+              if section == 1 and kind == R_PPC_REL24 and addend in (LABEL_STUB, FIRST_LABEL_STUB)]
     if hooked:
-        return hooked[0]
+        if hooked[0][1] != LABEL_STUB:      # an earlier build's call: move it to the lookup
+            retarget_call(rel, hooked[0][0], FIRST_LABEL_STUB, LABEL_STUB)
+        return hooked[0][0]
     base, pattern = text_base(rel), struct.pack(f">{len(LABEL_PATTERN)}I", *LABEL_PATTERN)
     hits, at = [], rel.find(pattern, base)
     while at != -1:
@@ -746,28 +756,30 @@ def mp7_char_motions(char):
     return [mpdata.read_file(data, offsets, i) for i in MP7_CHAR_MOTS]
 
 
-def write_char_motions():
-    """MP7's four motions as files 126-129 of every <char>mot.bin (current output, else the original)."""
+def write_char_motions(first=CHAR_MOTS, motions=mp7_char_motions, count=len(MP7_CHAR_MOTS)):
+    """A board's `count` motions (motions(char)) as files first... of every <char>mot.bin (current output, else the
+    original). `first` is 126 plus the files of the boards before this one (Pagoda Peak's four: 126-129; a second
+    board's step passes 130); the files of this board from an earlier run are replaced, later boards' dropped."""
     DATA_OUT.mkdir(parents=True, exist_ok=True)
     for char in CHARS:
         name = f"{char}mot.bin"
         out = DATA_OUT / name
         data, offsets = mpdata.read_archive(out if out.exists() else DATA_ORIG / name)
-        if len(offsets) not in (CHAR_MOTS, CHAR_MOTS + len(MP7_CHAR_MOTS)):
-            raise RuntimeError(f"{name}: {len(offsets)} files, expected {CHAR_MOTS} "
-                               f"or {CHAR_MOTS + len(MP7_CHAR_MOTS)}")
-        data, offsets = mpdata.keep_files(data, offsets, CHAR_MOTS)
-        data, offsets = mpdata.append_files(data, offsets, mp7_char_motions(char))
+        if len(offsets) < first:
+            raise RuntimeError(f"{name}: {len(offsets)} files, expected at least {first}")
+        data, offsets = mpdata.keep_files(data, offsets, first)
+        data, offsets = mpdata.append_files(data, offsets, motions(char))
         out.write_bytes(data)
 
 
-def install_rel():
-    """Board 11's own REL (src/REL/w07Dll, tools/pagoda/build_pagoda_rel.py) over clone_board's w07dll.rel."""
-    built = build_pagoda_rel.build()
-    out = REL_DIR / clone.REL_NAME
+def install_rel(board=PAGODA):
+    """A board's own REL (src/REL/<src_folder>, tools/pagoda/build_pagoda_rel.py) over clone_board's copy."""
+    built = build_pagoda_rel.build(src_dir=build_pagoda_rel.ROOT / "src" / "REL" / board.src_folder,
+                                   module_name=board.module)
+    out = REL_DIR / board.rel_name
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(built, out)
-    print(f"Board 11: Pagoda Peak REL installed as {out} ({out.stat().st_size} bytes)")
+    print(f"Board {board.board_no}: {board.name} REL installed as {out} ({out.stat().st_size} bytes)")
 
 
 def main():

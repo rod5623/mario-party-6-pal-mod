@@ -56,6 +56,10 @@ game k:
 **Next free numbers after the MP7 batch:** entry 105, overlay 147, data dir 278, name record 99, instruction
 records 530+, `instpic.bin` file 144, music track 127. (After the MP5 batch: entry 129, overlay 171, data dir 302.)
 
+**Bowser's Pinball Machine sits right after the ports:** its data dir (302), music track 144 and `board*.bin` file 192
+([bowsers-pinball.md](bowsers-pinball.md) section 10). A bigger batch has to move the track and logo numbers in
+`tools/lib/extra_boards.py` and be applied with `apply_all.py --from` so the board's steps run after it.
+
 **Capacity left (as of the end of MP7; the end of the MP5 batch is in [porting-minigames-mp5.md](porting-minigames-mp5.md) section 12):**
 
 | Resource | Used / room | Limit set by |

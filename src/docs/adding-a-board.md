@@ -13,68 +13,81 @@ Paths are relative to `src/`. Addresses are PAL (GP6P01).
 
 ## 1. What a board is made of
 
-| Piece | Where the game finds it | Pagoda Peak (board 11) | The next board |
+| Piece | Where the game finds it | Pagoda Peak (board 11) | Bowser's Pinball Machine (board 12) |
 |---|---|---|---|
 | Board number | `GwSystem+8`, 5 bits, set by the board REL's `mbObjectSetup(n, ...)` | 11 | 12 (up to 31 fit) |
-| Board REL | overlay table `0x8022D404`, slot = the board select's DLL table entry | slot `0x70` → `dll/w07dll.rel` | slot `0x79` (the last unused stub); then the table has to move (one reference, `0x80005A10`) |
-| Sound group | `HuAudDllSndGrpSet` by overlay number | stub maps `0x70` → `0x7E` (Snowflake Lake's group 25) | another case in that stub |
-| Archive | data dir table (moved to section 20, 384 slots) | dir 261, `data/w07.bin`, day and night alike | dir 262, e.g. `data/w08.bin`: replace the terminator row after dir 261 and put the path in section 20's string pool |
+| Registry row | `tools/lib/extra_boards.py` `BOARDS` | all the numbers on this page | its own `Board` row |
+| Board REL | overlay table (section 20, `tools.lib.minigames.OVERLAY_TABLE`, 256 slots), slot = the board select's DLL table entry | slot `0x70` → `dll/w07dll.rel` | slot `0x79` (`storyresultdll`, the last unused stub) → `dll/w08dll.rel` |
+| Sound group | `HuAudDllSndGrpSet` by overlay number | `clone.sound_lookup` (section 21): overlay `0x70` → `0x7E` (Snowflake Lake's group 25) | `0x79` → `0x7E` |
+| Archive | data dir table (section 20, 384 slots) | dir 261, `data/w07.bin`, day and night alike | the first free row after the minigame ports' dirs (302 with the full batches), `data/w08.bin` |
 | Text | one message bank | bank `0x4B` | bank `0x4C` |
-| Music | board music table (moved to section 18) | `MP6_Str.pdt` track 111 | track 112 |
-| Pause logo and name card | `logoFileTbl`, `telopFileTbl` (moved to section 18) | `board*.bin` file 189 | file 190 |
-| Welcome line | `welcomeMesTbl` (moved to section 18) | bank `0x2C` record 19 | record 20 |
-| Orb list | orb list table (moved to section 19) | row `{11, 0x140057}`: `capsule.bin` entry 87 | a row `{12, ...}`; `capsule.bin` entries from 89 |
+| Music | board music table (section 21) | `MP6_Str.pdt` track 111 | track 144, after the ports' 112-143 |
+| Pause logo and name card | `logoFileTbl`, `telopFileTbl` (section 21) | `board*.bin` file 189 | file 192 (190-191 are the ports' Battle thumbnails) |
+| Welcome line | `welcomeMesTbl` (section 21) | bank `0x2C` record 19 | record 20 (`pinball_identity`) |
+| Orb list | orb list table (section 19) | row `{11, 0x140057}`: `capsule.bin` entry 87 | row `{12, 0x140059}`: `capsule.bin` entry 89. The table has room for 4 boards |
 | Board select | `party_pages` `EXTRA_BOARDS` | page 2 slot 0; `mdparty.bin` files 254 (empty slot), 255-257 | page 2 slot 1; files 258-260 |
 | Select banner | that slot's banner files, one bank per page | slot 0's files `0x32`-`0x36`, bank 1 | slot 1's files `0x37`-`0x3B`, bank 1 |
 | Select description | bank 2 record `15 + e` (e = index in `EXTRA_BOARDS`) | record 15 | record 16 (records 15-17 are empty in vanilla; a fourth extra board needs records appended) |
-| Results label | bank of `mdpresult.bin` files 89-93 | bank 6, picked by a stub on `HuSprBankSet` | bank 7, and the stub needs a second case |
-| Everything else indexed by board | the `clone_board` alias (11 → 3) | Snowflake Lake's entry, including save records | an alias too (section 2) |
+| Results label | bank of `mdpresult.bin` files 89-93 | bank 6, picked by `pagoda_board.label_stub` (section 21) | bank 7 |
+| Character motions | `<char>mot.bin` files after 125 | 126-129 | none (the next free file is 130: `write_char_motions(first=130)`) |
+| Everything else indexed by board | the `clone_board` alias (11 and up → 3) | Snowflake Lake's entry, including save records | the same alias, nothing to do |
 
-## 2. What already scales and what is fixed to board 11
+Board 12 (Bowser's Pinball Machine, [bowsers-pinball.md](bowsers-pinball.md)) is the first board added this way:
+`pinball_board`, `pinball_archive`, `pinball_friend` and `pinball_identity` give it its content. A third board's message
+bank is 0x4D (`extra_boards.NEXT_MESSAGE_BANK`). A new board's `None` fields in the registry are the list of what each
+later step must give it; when they are filled, add the new numbers to `extra_boards.without_content` so a build from
+before them still re-runs.
 
-Some of the board-11 work was written for any number of extra boards. Some was written for one board,
-and has to be generalised before a board 12 goes in. Do that first, as its own change, and check that
-Pagoda Peak still plays the same.
+## 2. What scales to more boards
 
-**Ready for more boards:**
-- **The board select** (`apply_party_pages_patch.py`). Add an `ExtraBoard` row to `EXTRA_BOARDS`.
-  Pages, the cursor walk, the launch, "play again" and the description already handle any count.
-  Mind the memory: every extra board's three pictures load when the party menu opens. Keep them C8,
-  as `tools/pagoda/select_art.py` explains.
-- **Message banks.** `messages.set_bank` appends one bank after the existing ones, so a step that runs
-  after `pagoda_board` can add bank `0x4C`.
-- **Disc files.** `tools/scripts/build_iso.py` keeps any new file in `root/`.
-- **Text slots for new DOL sections.** Slots 4-6 are free. The next section starts at `0x802FB1A0`
-  (the end of section 19) in text slot 4, and raises the arena clamp the same way.
+The board-11 scripts were generalised for any number of extra boards (2026-11-28; Pagoda Peak's output is unchanged). A
+second board is a registry row plus its own content steps.
 
-**Fixed to one board, to generalise:**
-- **The board-number alias** (`apply_clone_board_patch.py`). Each stub is
-  `cmplwi cr7,rd,11; bnelr cr7; li rd,3`. The simplest change that covers every future board is
-  `bltlr` instead of `bnelr`: every board from 11 up borrows Snowflake Lake's entries and save records.
-  `party_pages` already writes the extra board's overlay into DLL table entry `ALIAS` (3), which fits
-  that choice. A board that needs a different donor needs a lookup in the stub instead.
-- **Overlay slot and sound group** (`OVERLAY_SLOT`, `SOUND_STUB`, `clone_board`). One slot, one case.
-  `0x79` (`storyresultdll`, a 156-byte stub nothing loads) is the only other free slot.
-- **Section 18 tables** (`apply_pagoda_peak_patch.py`). The music, pause logo, name card and welcome
-  tables are sized for board 11 (`NEW_BOARD_NO + 1`) and packed back to back, with 0x140 bytes free after
-  them (`0x802FA060`-`0x802FA1A0`). Board 12 needs one more entry in each, so they have to move again,
-  into the new section.
-- **Section 19** (`apply_pagoda_board_patch.py`). The data dir table now lives in section 20
-  (`tools.lib.minigames.DATA_DIR_TABLE`, 384 slots), so dir 262 fits: append it after dir 261 by
-  replacing the terminator row (`pagoda_board` keeps later rows on a re-run). **Don't move anything in
-  section 19:** the Cannon orb's hook words (`0x802FAAA0`-`0x802FAAA8`) are hard-coded in
-  `src/REL/w07Dll/pagoda.h`. `0x802FA1C0`-`0x802FAA00` (the dir table's first home) is free. The orb
-  list table has room for 3 more rows before the label stub at `0x802FAA80`.
-- **The results label stub** (`LABEL_STUB`). It picks bank 6 for board 11 and has no room for another
-  case. Put a longer stub in the new section and re-point the `mdpresultdll` hook to it.
-- **`mdparty.bin`.** `pagoda_board` rebuilds it from the original every run ("no other step writes
-  it"). A second board would wipe Pagoda Peak's pictures, or the other way round. Move the writing into
-  one shared step that loops over `EXTRA_BOARDS`, with each board's art coming from its own module.
-- **The REL build.** `tools/pagoda/build_pagoda_rel.py` hard-codes `src/REL/w07Dll/` and `w07dll`.
-  Take the source folder and module name as parameters. `pagoda_board` installs the result
-  (`install_rel`) over the clone REL that `clone_board` writes, and a new board's step can do the same.
-- **`board_tables.NEW_BOARD_NO`** is a single number. Replace it with the list of extra board numbers
-  (or read them from `EXTRA_BOARDS`).
+**The registry.** `tools/lib/extra_boards.py` has one `Board` row per extra board: board number, REL file and source
+folder, overlay, data dir, music track, logo file, welcome record, orb list entry, label bank. It also lists the next
+free number of each series (`NEXT_*`). `tests/test_extra_boards.py` checks the rows are unique and ascending from 11,
+and that `party_pages`' `EXTRA_BOARDS` names the same boards.
+
+- **Overlay slots** are fixed in the registry, because `party_pages` builds the board select's table before the minigame
+  ports exist. Both free stubs (`0x70`, `0x79`) are taken: a third board needs another slot the ports leave alone.
+- **Data dirs** of later boards can't be fixed like Pagoda Peak's, because `mp7_minigames` takes 262+ and grows with
+  each batch. The board's archive step takes the first free row and generates it into a header
+  (`build/GP6P01/<board>/board_slots.h`).
+- **Music track and logo file** also follow the ports'. Board 12's are fixed in the registry (144, 192), so a bigger
+  batch has to move them.
+
+**Generalised:**
+- **The board-number alias** (`clone_board`): `cmplwi cr7,rd,11; bltlr cr7; li rd,3`. Every board from 11 up
+  borrows Snowflake Lake's entries and save records, which fits what `party_pages` writes into DLL entry `ALIAS` (3).
+  A board that needs a different donor needs a lookup in the stub instead.
+- **DOL section 21** (text slot 5, `0x803031A0`-`0x803039A0`, added by `clone_board`; the arena clamp follows):
+  - `0x803031A0` the sound group lookup (`clone.sound_lookup`, 4 words per board with an overlay, up to 15);
+  - `0x803032A0` the results label lookup (`pagoda_board.label_stub`, 4 words per board, up to 22);
+  - `0x80303420` the four board tables of `pagoda_peak` (music, pause logo, name card, welcome), sized for every board
+    number up to 31; unused board numbers read as Snowflake Lake's entries;
+  - `0x803037F0` board 12's Friend-space hook word and draw cave (`pinball_friend`);
+  - `0x80303820` the later boards' REL path strings, `0x80303920` their archive path strings.
+  **The section is full**: the next DOL code needs text slot 6.
+  The first version's copies in section 18 (tables) and 19 (label stub at `0x802FAA80`) are unused; a build that has
+  them is re-pointed.
+- **The orb list table** (section 19): one row per registry board with an `orb_file`; room for 16 rows in all.
+- **The board select** (`tools/lib/board_select_files.py`): the one writer of `mdparty.bin`, looping over `EXTRA_BOARDS`.
+  A board's art comes from a provider (`tools/pagoda/board_art.py` for Pagoda Peak); a board without one gets a copy
+  of the first provider's art, so the files always exist. Every step that changes a board's art calls the writer.
+- **The REL build:** `build_pagoda_rel.build(src_dir, module_name, out_dir)`; `pagoda_board.install_rel(board)`.
+- **Character motions:** `write_char_motions(first, motions, count)`.
+- **The board select, message banks, disc files, more text slots** as before: add an `ExtraBoard` row to
+  `EXTRA_BOARDS` (keep the pictures C8, see `select_art.py`); `messages.set_bank` appends bank `0x4C`;
+  `build_iso` keeps new files; text slot 6 is the only slot left, starting at `0x803039A0`. `set_bank` keeps banks
+  appended after its own, so an earlier board's step can run again.
+
+**Still fixed to Pagoda Peak:**
+- **Section 19.** Don't move anything in it: the Cannon orb's hook words (`0x802FAAA0`-`0x802FAAA8`) are hard-coded
+  in `src/REL/w07Dll/pagoda.h`. `0x802FA1C0`-`0x802FAA00` is the data dir table's first home and is free.
+- **Pagoda Peak's content steps** (`pagoda_peak`'s music, logo and welcome text; `pagoda_board`'s archive, message bank,
+  orb list file, label sprites and Cannon). A second board gets its own functions or step for these, using its
+  registry numbers.
+- **`DIR_BOARD` and `BOARD_NO` in `w07Dll/pagoda.h`** (see the registry paragraph above).
 
 ## 3. Steps, in order
 
@@ -104,7 +117,7 @@ reachable and stable first, then add content.
    table (`0x80266BDC`) are free. The orb's event stubs jump through hook words that the board REL sets
    at init and clears at kill and in `_epilog`, so the orb does nothing on other boards.
 
-Then add each new step to `STEPS` in `tools/apply_all.py`, after `pagoda_board`, with a comment
+Then add each new step to `STEPS` in `tools/apply_all.py`, after `mp7_minigames` (a board's numbers are allocated after the ports), with a comment
 saying why it goes there. Add it to the dependency table in `tools/README.md` and test it with
 `--only` from a fresh build, as AGENTS.md says.
 
@@ -121,7 +134,16 @@ saying why it goes there. Add it to the dependency table in `tools/README.md` an
 - `BoardKill` unhooks children before it frees them, then kills each event and the map.
 - `_epilog` clears any hook word the REL put in the DOL.
 
-The board sells its own Star: no MP6 board leaves that to the engine (`star.c`).
+**The map model needs a light object.** The `mbLightFuncSet` hook calls `Hu3DModelLightInfoSet` on the map, which
+makes global lights from the model's lights; every MP6 board map has one directional light. Without it, orbs and
+other lit models only get ambient light and look dark. For a converted map, pass `hsf_write.Light` (see
+`apply_pinball_archive_patch.py` `MAP_LIGHT`).
+
+`src/REL/w08Dll/` (Bowser's Pinball Machine) is a smaller second example.
+
+**The Star:** the engine can sell it (kind-7 space, 20 coins, MP6's presentation). Place it with
+`mbMasuTypeSet(m, 7)` and `mbStarMasuNextSet(m)` and move it from the hook given to `mbStarMoveHookSet`, as E. Gadd's
+Garage and `w08Dll/star.c` do. A board with its own price or presentation sells it itself, as `w07Dll/star.c` does.
 
 Build: `python -m tools.pagoda.build_pagoda_rel` (mwcc with `p01_names.h`, then `dtk rel make`
 against `build/GP6P01/main.elf`; module id 1, like every board REL). It never runs ninja, so it's
@@ -138,13 +160,17 @@ Engine facts that cost a test round each (details in the Pagoda Peak plan, "Key 
 - **The move-end hook** gets `(player, masuId)`. Return 0 to count the step. The move stops when
   `GwPlayer.moveNum` reaches 0.
 - **The "?" hook** returns 1 when no event ran.
+- **The view-board area** (`mbScrollInit`) is a model whose root object is a mesh. Its open edges bound the camera,
+  and each face needs its real normal: zeros turn every camera pan black (`tools/mpds/scroll.py`).
+- **A new kind of space** (a different picture): the atlas is `bmasu.bin` file 0 and the cell comes from a table by
+  kind with no spare entry. `apply_pinball_friend_patch.py` shows a flag-based draw hook instead (cell 11 is still
+  blank).
 - **An event that moves a player outside a move** turns `mbPlayerColSnapPlayerSet` off around it.
   To run a space's event: turn phase `GwSystem+0x36` = 7, then `mbev_MasuStop(player, masu)`.
 - **The board's saved state** is `GwSystem.boardWork`. Document which bits you use.
 - **Extra player motions** go in each `<char>mot.bin` after file 125. Close them with
   `CharMotionDataClose`. Pagoda Peak's take files 126-129 (`pagoda_board`
-  `write_char_motions`, which accepts only 126 or 130 files). A second board's motions go after those,
-  and that check has to allow them.
+  `write_char_motions`). A second board's motions go after those: `write_char_motions(first=130, ...)`.
 
 ## 5. Porting from another Mario Party
 

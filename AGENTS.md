@@ -25,8 +25,12 @@ Adding a new party board (beyond MP6's six, as Pagoda Peak did):
 [src/docs/adding-a-board.md](src/docs/adding-a-board.md). It lists what already scales to more boards
 and what is still fixed to board 11.
 
+Bowser's Pinball Machine (board 12, from Mario Party DS; `src/tools/mpds/`, `src/src/REL/w08Dll/`):
+[src/docs/bowsers-pinball.md](src/docs/bowsers-pinball.md) (status and open work:
+[plans/bowsers-pinball/README.md](plans/bowsers-pinball/README.md)).
+
 Design notes: `boards/<board>/*.md` (board space numbers, layouts) and `plans/*/` (bonus stars,
-orbs, minigame pools, the Pagoda Peak port).
+orbs, minigame pools, the Pagoda Peak and Bowser's Pinball ports).
 
 Porting Mario Party 7 minigames (their own RELs, translated by `src/tools/mp7port/`, step
 `mp7_minigames`): [plans/mp7-minigames/README.md](plans/mp7-minigames/README.md) (the per-game audit; start at "Status").

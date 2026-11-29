@@ -192,15 +192,16 @@ Step `clone_board` (`tools/patches/apply_clone_board_patch.py`) runs board 11 fr
 tables.
 
 - **The alias.** Every read in `board_tables.BOARD_NO_READS` (9 in the DOL, 7 in `mdpartydll`, 1 in
-  `mdpresultdll`) goes through a stub that turns 11 into 3. So board 11 uses Snowflake Lake's music,
+  `mdpresultdll`) goes through a stub that turns 11 and up into 3 (`bltlr`; until 2026-11-28 it was `bnelr`, which only aliased board 11). So board 11 uses Snowflake Lake's music,
   orb list, pause logo, name card, welcome text and capsule events.
 - **Results and records.** Board 11's results and records count under Snowflake Lake, so the save
   arrays stay in range.
 - **The board file.** `w07dll.rel` is `w04Dll.rel` with `li r3,11`. It uses w04's archives and
   message bank.
-- **Overlay and sound.** Overlay slot 0x70 points to it, and its sound-group lookup maps 0x70 to
-  0x7E.
-- **Code.** DOL section 18, in text slot 2 at `0x802F9DA0`.
+- **Overlay and sound.** Overlay slot 0x70 points to it, and its sound-group lookup (section 21, one case per
+  `extra_boards` row with an overlay) maps 0x70 to 0x7E.
+- **Code.** DOL section 18, in text slot 2 at `0x802F9DA0` (the alias stubs), and section 21, text slot 5 at
+  `0x803031A0` (sound lookup, results label lookup, the board tables; `adding-a-board.md` section 2).
 - **Launching it.** Page 2 of the board select (`party_pages`) launches overlay 0x70. Before page 2
   existed, the test aid `clone_board_menu` pointed Snowflake Lake's icon at it.
 - **How to tell it apart.** The clone looks the same as Snowflake Lake. Dolphin's OSReport log
@@ -212,13 +213,13 @@ tables.
 track 111), logo (pause logo and name card, `board*.bin` file 189) and welcome text (0x2C0013),
 all taken from the user's Mario Party 7 disc. Confirmed in game (2026-11-24): name card, welcome
 text, music and pause logo. The board music, pause logo, name card and welcome
-tables moved into section 18 with a board-11 entry. Those five reads no longer alias, and
+tables moved into section 21 (first into section 18; see `adding-a-board.md`) with an entry per extra board. Those five reads no longer alias, and
 everything else still borrows Snowflake Lake's.
 
 **Pagoda Peak's own slots** (step `pagoda_board`, 2026-11-25): its archive `w07.bin` (dir 261), message
 bank 0x4B, its own orb list (row {11, `0x140057`} in the orb list table moved to section 19; the
 list is `capsule.bin` entry 87) and its results label (bank 6 of `mdpresult.bin` files 89–93, picked
-by a stub on mdpresultdll's `HuSprBankSet` call). The results tables (`result_counts`,
+by a lookup in section 21 on mdpresultdll's `HuSprBankSet` call). The results tables (`result_counts`,
 `result_sprites`) are the same for boards 0–4, so the alias to 3 shows the right categories; the save
 records still count under Snowflake Lake (the user's choice).
 
