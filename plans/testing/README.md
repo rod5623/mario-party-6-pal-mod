@@ -257,7 +257,7 @@ imports are safe to remove). If anything else turns up, list it for the user.
    - every "Needs" step comes **before** the dependent step in `STEPS`
 6. **Bundles ↔ STEPS.** Parse each `--only ...` command in the "Bundles" table. Every name is a
    step, and the bundle is closed under "Needs": every step's Needs is also in the bundle. This
-   is the check that keeps the README's tested bundles honest. The "Unlucky Star" row is prose
+   is the check that keeps the README's tested bundles honest. The "Rigged Star" row is prose
    ("the E. Gadd's Garage steps plus …"), so expand it explicitly in the test.
 7. **Layout rules from AGENTS.md:**
    - No `Path(__file__)` outside `tools/lib/paths.py` and the upstream build files.

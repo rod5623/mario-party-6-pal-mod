@@ -5,7 +5,7 @@ a terminator in the first field), what indexes it and what a new board needs fro
 one instruction that encodes a board limit, with its vanilla word. read_table() and read_site()
 decode them from a DOL or REL blob; tools.scripts.board_tables_dump prints them all.
 
-A new party board would be board number 11: 0-10 are all taken (GW_BOARD_NO in
+A new party board is board number 11 or up (tools.lib.extra_boards): 0-10 are all taken (GW_BOARD_NO in
 include/game/gamework_enum.h). docs/board-tables.md explains each entry and the plan for it.
 """
 import struct
@@ -13,7 +13,6 @@ from dataclasses import dataclass
 
 from tools.lib.dol import dol_offset
 
-NEW_BOARD_NO = 11
 MAX_ROWS = 4096         # a table without its terminator within this many rows is an error
 
 

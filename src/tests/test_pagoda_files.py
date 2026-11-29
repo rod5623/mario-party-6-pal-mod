@@ -133,9 +133,10 @@ def test_label_stub_words():
     words = board.label_stub()
     assert words[0] == 0x3CA08028                    # lis r5, 0x8028
     assert words[1] == 0x88A53298                    # lbz r5, 0x3298(r5)
-    assert words[3] == 0x2805000B                    # cmplwi r5, 11
-    assert words[4] == 0x38A00006                    # li r5, 6
+    assert words[2] == 0x54A506FE                    # clrlwi r5, r5, 27
+    assert words[3:7] == [0x2805000B, 0x4082000C, 0x38A00006, 0x4E800020]   # cmplwi 11; bne +12; li r5, 6; blr
     assert words[-2:] == [0x7FC5F378, 0x4E800020]    # mr r5, r30; blr
+    assert len(words) == 3 + 4 * sum(b.label_bank is not None for b in board.extra_boards.BOARDS) + 2
 
 
 def test_cannon_stubs():
@@ -174,3 +175,13 @@ def test_cannon_com_chances():
     assert len(board.CANNON_COM_CHANCES) == 11 and all(0 <= c <= 100 for c in board.CANNON_COM_CHANCES)
     assert board.CANNON_COM_HOOK == board.CANNON_HOOKS + 8
     assert f"(*(s32 (**)(s32, s32))0x{board.CANNON_COM_HOOK:08X})" in HEADER.read_text()
+
+
+def test_orb_board_cave_stores_the_argument_then_calls_cap_init():
+    words = board.orb_board_cave()
+    assert words[0] == 0x80010008                     # lwz r0, 8(r1): mbObjectSetup's board argument
+    assert ((words[1] & 0xFFFF) << 16) + (words[2] & 0xFFFF) - (0x10000 if words[2] & 0x8000 else 0) == 0x80283290
+    offset = words[-1] & 0x03FFFFFC
+    target = board.ORB_BOARD_CAVE + 4 * (len(words) - 1) + (offset - 0x04000000 if offset & 0x02000000 else offset)
+    assert target == board.CAP_INIT and words[-1] & 1 == 0
+    assert board.ORB_BOARD_CAVE + 4 * len(words) <= board.NEW_ORB_TABLE

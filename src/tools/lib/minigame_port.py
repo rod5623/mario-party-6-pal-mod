@@ -22,7 +22,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Callable
 
 from tools.audio import msm_groups, pdt
-from tools.lib import battle_thumbnails, messages, mpdata
+from tools.lib import battle_thumbnails, extra_boards, messages, mpdata
 from tools.lib.dol import dol_offset, encode_branch
 from tools.lib.minigames import (
     CAVE_BASE, DATA_DIR_TABLE, ENTRY_SIZE, MG_ROWS, NEW_BASE, OVERLAY_SLOTS, OVERLAY_TABLE, SOUND_GROUPS,
@@ -891,10 +891,22 @@ def battle_games(sources):
     return [(k, src, g) for k, src, g in ports(sources) if g.mg_type == MG_TYPE_BATTLE]
 
 
+def followed_run(read, count, ours, search=32):
+    """Where the files `ours` sit, in order, with at least one other file after them, looking back `search` files
+    from the end of `count` files (read(i) returns file i); None when they don't, or when they end the archive."""
+    if not ours:
+        return None
+    last = count - len(ours) - 1
+    for start in range(last, max(-1, last - search), -1):
+        if all(read(start + i) == ours[i] for i in range(len(ours))):
+            return start
+    return None
+
+
 def write_battle_thumbnails(sources):
     """Append a thumbnail for each Battle game to all 6 board*.bin (battle_thumbs' output and the steps after it).
-    Thumbnails already at the end (a re-run, perhaps with fewer games) are replaced. Returns the first one's file
-    number."""
+    Thumbnails already at the end (a re-run, perhaps with fewer games) are replaced; all of them followed by later
+    steps' files are left where they are. Returns the first one's file number."""
     shots = [pictures(src, [g])[0] for _, src, g in battle_games(sources)]
     ours = battle_thumbnails.thumbnails(DATA_ORIG, shots)[0]
     first = None
@@ -904,19 +916,24 @@ def write_battle_thumbnails(sources):
             raise SystemExit(f"{path} is missing: run apply_battle_thumbs_patch.py first")
         data, offsets = mpdata.read_archive(path)
         count = len(offsets)
-        # the longest run of our earlier thumbnails at the end (a prefix of ours)
-        for n in range(min(count, len(ours)), 0, -1):
-            if all(mpdata.read_file(data, offsets, count - n + i) == ours[i] for i in range(n)):
-                count -= n
-                break
+        placed = followed_run(lambda i: mpdata.read_file(data, offsets, i), count, ours)
+        if placed is not None:
+            count = placed
+        else:
+            # the longest run of our earlier thumbnails at the end (a prefix of ours)
+            for n in range(min(count, len(ours)), 0, -1):
+                if all(mpdata.read_file(data, offsets, count - n + i) == ours[i] for i in range(n)):
+                    count -= n
+                    break
         if count < battle_thumbnails.FIRST_NEW_FILE + 2 * len(battle_thumbnails.GAME_ORDER):
             raise RuntimeError(f"{name}.bin has {count} files before the ported thumbnails: run battle_thumbs first")
         if first not in (None, count):
             raise RuntimeError(f"board archives differ in length ({name}.bin: {count}, others {first})")
         first = count
-        data, offsets = mpdata.keep_files(data, offsets, count)
-        out, _ = mpdata.append_files(data, offsets, ours)
-        path.write_bytes(out)
+        if placed is None:
+            data, offsets = mpdata.keep_files(data, offsets, count)
+            out, _ = mpdata.append_files(data, offsets, ours)
+            path.write_bytes(out)
     print(f"board*.bin: {len(ours)} ported Battle thumbnails as files {first}+")
     return first
 
@@ -1152,12 +1169,11 @@ def write_music(order):
 
     def same(x, y):
         return (x.left, x.right, x.nibbles) == (y.left, y.right, y.nibbles)
-    present = count - FIRST_TRACK
-    if present > len(ours) or not all(same(pdt.read_track(current, FIRST_TRACK + i), ours[i])
-                                      for i in range(present)):
+    present = min(count - FIRST_TRACK, len(ours))     # later steps append their tracks after these
+    if not all(same(pdt.read_track(current, FIRST_TRACK + i), ours[i]) for i in range(present)):
         raise RuntimeError(f"{PDT_OUT}: tracks {FIRST_TRACK}+ are not this step's: run apply_all.py --from closecall")
     if present == len(ours):
-        print(f"sound/MP6_Str.pdt: tracks {FIRST_TRACK}-{count - 1} already hold the ported tracks")
+        print(f"sound/MP6_Str.pdt: tracks {FIRST_TRACK}-{FIRST_TRACK + len(ours) - 1} already hold the ported tracks")
         return
     pdt.append_tracks(PDT_OUT, PDT_OUT, ours[present:])
     print(f"sound/MP6_Str.pdt: tracks {[f'{s.tag} {t:#x}' for s, t in order]} as {FIRST_TRACK}+ "
@@ -1362,6 +1378,12 @@ def append_rows(dol, table, first, rows, row_size, is_terminator, what, ours=Non
     dol[start + row_size * len(rows):start + row_size * (len(rows) + 1)] = terminator
 
 
+def ends_dirs(row):
+    """Whether a data dir row ends the ports' rows: the table's terminator, or a later board's archive."""
+    pointer = struct.unpack(">I", row[:4])[0]
+    return pointer == 0 or extra_boards.is_data_path(pointer)
+
+
 def source_entry(src, game):
     """The source's MgDataTbl entry for the game (its bytes)."""
     dol = src.read("sys/main.dol")
@@ -1448,8 +1470,7 @@ def patch_dol(sources, first_thumbnail, sounds, tags):
     append_rows(dol, OVERLAY_TABLE, FIRST_OVERLAY, overlays, 8, lambda r: r == struct.pack(">Ii", 0, -1),
                 "overlay table")
     dir_rows = [struct.pack(">Ii", where[("data", g.key)], -1) for _, _, g in games]
-    append_rows(dol, DATA_DIR_TABLE, FIRST_DIR, dir_rows, 8, lambda r: struct.unpack(">I", r[:4])[0] == 0,
-                "data dir table")
+    append_rows(dol, DATA_DIR_TABLE, FIRST_DIR, dir_rows, 8, ends_dirs, "data dir table")
     entries = []
     more = {e[0]: e for e in extras(sources)}
     for k, owner, game in games:

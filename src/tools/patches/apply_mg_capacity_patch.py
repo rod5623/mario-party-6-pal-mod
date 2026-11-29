@@ -58,6 +58,7 @@ choppy (plans/mp7-minigames/README.md, session 3 plan item 5).
 """
 import struct
 
+from tools.lib import extra_boards
 from tools.lib.dol import dol_offset, encode_branch, replace_bytes, write_cave
 from tools.lib.minigames import (
     CATEGORY_SLOTS, MG_ROWS, OVERLAY_SLOTS, OVERLAY_TABLE, PAUSE_CATEGORY, PAUSE_LIST, TABLES_CAVES, table_moved,
@@ -178,9 +179,11 @@ def move_overlays(dol):
     head = 8 * VANILLA_COUNT
     current = bytes(dol[start:start + head])
     if current not in (bytes(head), rows[:head]):
-        # clone_board re-points overlay 0x70: accept its row, keep it
+        # clone_board re-points the extra boards' overlays (0x70, 0x79): accept their rows, keep them
         mine = bytearray(rows[:head])
-        mine[8 * 0x70:8 * 0x70 + 8] = current[8 * 0x70:8 * 0x70 + 8]
+        for board in extra_boards.BOARDS:
+            at = 8 * board.overlay
+            mine[at:at + 8] = current[at:at + 8]
         if current != bytes(mine):
             raise RuntimeError(f"Section 20 at {OVERLAY_TABLE:#010x} (overlay table) holds unexpected bytes")
     else:

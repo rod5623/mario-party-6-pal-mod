@@ -174,17 +174,18 @@ def bank_records(data, bank):
 def set_bank(source, bank, records, label, known=()):
     """Return source with `bank` = `records`, a bank added after the existing ones.
 
-    The file must have exactly `bank` banks (the bank is appended) or `bank` + 1 whose last bank is
-    `records` or one of the record lists in `known` (an older version of this patch's bank, rebuilt)."""
+    The file must have exactly `bank` banks (the bank is appended), or more with bank `bank` equal to `records` or
+    one of the record lists in `known` (an older version of this patch's bank, rebuilt). Banks that later steps
+    appended after it are kept, so an earlier step can run again."""
     records = list(records)
     count = struct.unpack_from(">I", source, 0)[0]
-    if count == bank + 1:
+    if count > bank:
         if bank_records(source, bank) not in (records, *map(list, known)):
             raise RuntimeError(f"{label}: bank {bank:#x} already holds different records")
     elif count != bank:
-        raise RuntimeError(f"{label}: {count} message banks, expected {bank} or {bank + 1}")
-    banks = [bytes(source[start:end]) for start, end in (_bounds(source, i)[1:] for i in range(bank))]
-    banks.append(build_bank(records))
+        raise RuntimeError(f"{label}: {count} message banks, expected {bank} or more")
+    banks = [bytes(source[start:end]) for start, end in (_bounds(source, i)[1:] for i in range(max(count, bank)))]
+    banks[bank:bank + 1] = [build_bank(records)]
     offsets, position = [], 4 * len(banks)
     for blob in banks:
         offsets.append(position)

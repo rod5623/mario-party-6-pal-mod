@@ -157,6 +157,13 @@ def test_set_bank_rebuilds_a_known_older_version():
         set_bank(old, 3, NEW, "test")
 
 
+def test_set_bank_keeps_banks_appended_after_it():
+    later = set_bank(set_bank(vanilla(), 3, NEW, "test"), 4, [rec("later")], "test")
+    assert set_bank(later, 3, NEW, "test") == later
+    rebuilt = set_bank(later, 3, [rec("newer")], "test", known=[NEW])
+    assert read_banks(rebuilt) == BANKS + [[rec("newer")], [rec("later")]]
+
+
 def test_set_bank_rejects_another_bank_count():
     with pytest.raises(RuntimeError, match="banks"):
         set_bank(vanilla(), 4, NEW, "test")

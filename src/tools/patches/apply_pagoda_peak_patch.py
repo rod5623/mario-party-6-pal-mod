@@ -14,16 +14,19 @@ from the user's MP7 PAL disc (tools.lib.mp7: src/orig/GP7P01/ if extracted, else
 So board 11 has its own entries where these live, instead of aliasing board 3:
   * The clone board's alias hooks on music play/fade, pause logo, name card and welcome text
     (OWN_READS) go back to the original clrlwi. The other reads keep aliasing 11 to 3.
-  * Four tables move into section 18 (after clone_board's stubs) with a board-11 entry, and every
-    lis/addi pair that addresses them is re-pointed (REFERENCES):
+  * Four tables move into DOL section 21 (clone_board adds it; clone.BOARD_TABLES) with one entry per row of
+    tools.lib.extra_boards.BOARDS, sized for every board number up to 31, and every lis/addi pair that
+    addresses them is re-pointed (REFERENCES). Rows of board numbers with no board repeat Snowflake Lake's:
       board music  0x802651F8 -> 11 rows + {11, 111, 111, 1} + terminator   (14 references)
-      pause logos  0x8021A828 -> 12 entries, [11] = 0x50000 | 189           (2)
-      name cards   0x8021AAF0 -> 28 entries, [27] = 0x50000 | 189           (3)
-      welcome text 0x80265D20 -> 12 entries, [6..10] = [0], [11] = 0x2C0013 (1)
+      pause logos  0x8021A828 -> 32 entries, [11] = 0x50000 | 189           (2)
+      name cards   0x8021AAF0 -> 48 entries (boardNo + 16), [27] = 0x50000 | 189   (3)
+      welcome text 0x80265D20 -> 32 entries, [11] = 0x2C0013                (1)
+    The first version of this step wrote the tables to section 18 at 0x802F9EC0 (11 and 12 entries); a build
+    that has those is re-pointed, and its copies are left unused.
 
 Outputs: build/GP6P01/main.dol, files/sound/MP6_Str.pdt, files/data/board*.bin, files/mess/messdata*.bin
-(each read from the current output, else the original). Run after clone_board, closecall and
-castaway_wheel. Idempotent.
+(each read from the current output, else the original). Run after clone_board (which adds section 21), closecall
+and castaway_wheel. Idempotent.
 Status: confirmed in Dolphin (2026-11-24) with clone_board_menu: the opening name card, welcome text
 (MP7's 0x85 ends it with a full stop in MP6's font), board music and pause logo are Pagoda Peak's. The
 256x240 logo shows fine. A full game to results with this step on is not yet checked.
@@ -31,25 +34,28 @@ Status: confirmed in Dolphin (2026-11-24) with clone_board_menu: the opening nam
 import struct
 
 from tools.audio import pdt
-from tools.lib import messages, mp7, mpdata
-from tools.lib.board_tables import BOARD_NO_READS, NEW_BOARD_NO, clrlwi27
+from tools.lib import extra_boards, messages, mp7, mpdata
+from tools.lib.board_tables import BOARD_NO_READS, clrlwi27
 from tools.lib.dol import dol_offset, encode_branch, replace_bytes
 from tools.lib.paths import BUILD, DATA_ORIG, DATA_OUT, DOL, MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR
 from tools.lib.ppc import ha, lo
 from tools.patches import apply_clone_board_patch as clone
 
+PAGODA = extra_boards.PAGODA_PEAK
+NEW_BOARD_NO = PAGODA.board_no
 MP7_TRACK = 12
-TRACK = 111                     # after the 110 retail tracks and Close Call's 110
+TRACK = PAGODA.music_track      # 111: after the 110 retail tracks and Close Call's 110
 PDT_OUT = BUILD / "files" / "sound" / "MP6_Str.pdt"
 
 MP7_LOGO = 0x4E
-LOGO_FILE = 189                 # after the Castaway wheel icons (185-188)
-LOGO = 0x50000 | LOGO_FILE      # data number in board*.bin (dir 5)
+LOGO_FILE = PAGODA.logo_file    # 189: after the Castaway wheel icons (185-188)
+DIR_BOARD = 0x50000             # data numbers in board*.bin (dir 5)
+LOGO = DIR_BOARD | LOGO_FILE
 BOARD_ARCHIVES = ("board", "board_fr", "board_ge", "board_it", "board_sp", "board_us")
 
 MP7_BANK, MP7_RECORD = 0x11, 1
 BANK = 0x2C                     # MP6 BOARD_OPENING: records 0-5 are the boards' welcome lines
-BANK_RECORDS = 19
+BANK_RECORDS = PAGODA.welcome_record
 WELCOME = (BANK << 16) | BANK_RECORDS
 HEADER_FROM = 3                 # copy the record header of MP6's Snowflake Lake welcome line
 
@@ -60,12 +66,17 @@ PAUSE_TABLE, PAUSE_COUNT = 0x8021A828, 11
 TELOP_TABLE, TELOP_COUNT = 0x8021AAF0, 27
 WELCOME_TABLE, WELCOME_COUNT = 0x80265D20, 6
 
-TABLES_BASE = 0x802F9EC0        # section 18, after clone_board's code (ends 0x802F9EA8)
-NEW_MUSIC = TABLES_BASE                          # 13 x 16 bytes
-NEW_PAUSE = NEW_MUSIC + 16 * (MUSIC_ROWS + 2)    # 12 words
-NEW_TELOP = NEW_PAUSE + 4 * (NEW_BOARD_NO + 1)   # 28 words
-NEW_WELCOME = NEW_TELOP + 4 * (TELOP_COUNT + 1)  # 12 words
-TABLES_END = NEW_WELCOME + 4 * (NEW_BOARD_NO + 1)
+# Section 21, sized for every board number (the game keeps it in 5 bits); the telop table is indexed boardNo + 16.
+EXTRA_SLOTS = extra_boards.MAX_BOARD_NO + 1 - extra_boards.FIRST_BOARD_NO    # 21 board numbers from 11 up
+TABLES_BASE = clone.BOARD_TABLES
+NEW_MUSIC = TABLES_BASE                                       # vanilla rows + one per board + terminator
+NEW_PAUSE = NEW_MUSIC + 16 * (MUSIC_ROWS + EXTRA_SLOTS + 1)
+NEW_TELOP = NEW_PAUSE + 4 * (PAUSE_COUNT + EXTRA_SLOTS)
+NEW_WELCOME = NEW_TELOP + 4 * (TELOP_COUNT + EXTRA_SLOTS)
+TABLES_END = NEW_WELCOME + 4 * (WELCOME_COUNT + 5 + EXTRA_SLOTS)    # entries 6-10 are filled too
+# The first version's copies in section 18, ending at 0x802F9EA8 + ...: a re-run re-points from them
+FIRST_VERSION = {MUSIC_TABLE: 0x802F9EC0, PAUSE_TABLE: 0x802F9F90, TELOP_TABLE: 0x802F9FC0,
+                 WELCOME_TABLE: 0x802FA030}
 
 # (lis address, addi address): every reference to the four tables (all adjacent lis/addi pairs)
 REFERENCES = {
@@ -75,6 +86,7 @@ REFERENCES = {
     TELOP_TABLE: (NEW_TELOP, [0x8020326C, 0x802033E0, 0x802034F4]),
     WELCOME_TABLE: (NEW_WELCOME, [0x8018EE9C]),
 }
+assert TABLES_END <= clone.BOARD_END
 
 
 def words(dol, address, count, fmt=">I"):
@@ -82,17 +94,30 @@ def words(dol, address, count, fmt=">I"):
     return list(struct.unpack_from(f">{count}{fmt[1:]}", dol, start))
 
 
-def new_tables(dol):
+def new_tables(dol, registry=None):
     """The four moved tables, built from the vanilla ones in `dol`, as one blob at TABLES_BASE."""
     music = [words(dol, MUSIC_TABLE + 16 * i, 4, ">i") for i in range(MUSIC_ROWS + 1)]
     if [row[0] for row in music] != list(range(MUSIC_ROWS)) + [-1]:
         raise RuntimeError(f"Unexpected board music table: {music}")
-    music = music[:-1] + [[NEW_BOARD_NO, TRACK, TRACK, 1], [-1, 0, 0, 0]]
-    pause = words(dol, PAUSE_TABLE, PAUSE_COUNT) + [LOGO]
-    telop = words(dol, TELOP_TABLE, TELOP_COUNT) + [LOGO]
-    welcome = words(dol, WELCOME_TABLE, WELCOME_COUNT)
-    welcome = welcome + [welcome[0]] * (NEW_BOARD_NO - WELCOME_COUNT) + [WELCOME]
+    boards = {b.board_no: b for b in (extra_boards.BOARDS if registry is None else registry)}
+    alias_row = music[clone.ALIAS]
+    music = (music[:-1] + [[b.board_no, b.music_track, b.music_track, 1] if b.music_track is not None
+                           else [b.board_no, *alias_row[1:]] for b in boards.values()] + [music[-1]])
     blob = b"".join(struct.pack(">4i", *row) for row in music)
+    blob += bytes(NEW_PAUSE - NEW_MUSIC - len(blob))
+
+    first, alias = extra_boards.FIRST_BOARD_NO, clone.ALIAS
+    pause = words(dol, PAUSE_TABLE, PAUSE_COUNT)
+    telop = words(dol, TELOP_TABLE, TELOP_COUNT)
+    welcome = words(dol, WELCOME_TABLE, WELCOME_COUNT)
+    welcome += [welcome[0]] * (first - WELCOME_COUNT)
+    for number in range(first, extra_boards.MAX_BOARD_NO + 1):
+        board = boards.get(number)
+        logo = board is not None and board.logo_file is not None     # a board with no logo yet borrows the alias's
+        pause.append(DIR_BOARD | board.logo_file if logo else pause[alias])
+        telop.append(DIR_BOARD | board.logo_file if logo else telop[16 + alias])
+        own = board is not None and board.welcome_record is not None
+        welcome.append((BANK << 16) | board.welcome_record if own else welcome[alias])
     for table in (pause, telop, welcome):
         blob += struct.pack(f">{len(table)}I", *table)
     assert len(blob) == TABLES_END - TABLES_BASE
@@ -100,28 +125,27 @@ def new_tables(dol):
 
 
 def repoint(dol, lis_address, old, new):
-    """Point the lis/addi pair at lis_address from table `old` to `new` (accepts either)."""
-    for address, old_imm, new_imm in ((lis_address, ha(old), ha(new)), (lis_address + 4, lo(old), lo(new))):
-        word = struct.unpack_from(">I", dol, dol_offset(dol, address))[0]
-        original = (word & 0xFFFF0000) | old_imm
-        patched = (word & 0xFFFF0000) | new_imm
-        replace_bytes(dol, dol_offset(dol, address), struct.pack(">I", original), struct.pack(">I", patched),
-                      f"reference at {address:#010x}")
+    """Point the lis/addi pair at lis_address at table `new`, from the vanilla table `old` or the first version's
+    copy of it."""
+    olds = (old, FIRST_VERSION[old])
+    for address, part in ((lis_address, ha), (lis_address + 4, lo)):
+        at = dol_offset(dol, address)
+        word = struct.unpack_from(">I", dol, at)[0]
+        if (word & 0xFFFF) == part(new):
+            continue
+        if (word & 0xFFFF) not in {part(o) for o in olds}:
+            raise RuntimeError(f"reference at {address:#010x}: {word:#010x} is none of the expected tables")
+        struct.pack_into(">I", dol, at, (word & 0xFFFF0000) | part(new))
 
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    if struct.unpack_from(">I", dol, 0x48 + 4 * clone.SECTION)[0] != clone.CODE_BASE:
-        raise SystemExit("DOL section 18 is missing: run apply_clone_board_patch.py first")
-    if TABLES_END > clone.CODE_END or TABLES_BASE < clone.CODE_BASE + len(clone.section_code()):
-        raise RuntimeError("The moved tables don't fit in section 18 after the clone board's code")
+    if struct.unpack_from(">I", dol, 0x48 + 4 * clone.BOARD_SECTION)[0] != clone.BOARD_BASE:
+        raise SystemExit("DOL section 21 is missing: run apply_clone_board_patch.py first")
 
     # Built from the vanilla tables, which stay where they were (only the references move).
-    blob = new_tables(dol)
-    start = dol_offset(dol, TABLES_BASE)
-    if bytes(dol[start:start + len(blob)]) not in (b"\0" * len(blob), blob):
-        raise RuntimeError(f"Section 18 at {TABLES_BASE:#010x} holds unexpected bytes")
-    dol[start:start + len(blob)] = blob
+    clone.write_derived(dol, TABLES_BASE, TABLES_END - TABLES_BASE, lambda boards: new_tables(dol, boards),
+                        "The moved board tables")
 
     for old, (new, sites) in REFERENCES.items():
         for site in sites:
@@ -132,7 +156,7 @@ def patch_dol():
         replace_bytes(dol, dol_offset(dol, read.where), struct.pack(">I", bl),
                       struct.pack(">I", clrlwi27(read.rd, read.rs)), f"{read.name} (clone board hook)")
     DOL.write_bytes(dol)
-    print(f"main.dol: board {NEW_BOARD_NO} has its own music, logo and welcome entries "
+    print(f"main.dol: boards {NEW_BOARD_NO}+ have their own music, logo and welcome entries "
           f"({TABLES_BASE:#010x}-{TABLES_END:#010x})")
 
 
@@ -155,27 +179,21 @@ def patch_music():
           f"({source.nibbles * 7 / 8 / source.rate:.0f} s, loops)")
 
 
-def drop_last_file(data, offsets):
-    count = len(offsets) - 1
-    body = data[4 + 4 * len(offsets):offsets[-1]]
-    new_offsets = [o - 4 for o in offsets[:-1]]
-    return struct.pack(f">I{count}I", count, *new_offsets) + body, new_offsets
-
-
 def patch_logos():
     for name in BOARD_ARCHIVES:
         out = DATA_OUT / f"{name}.bin"
         source = out if out.exists() else DATA_ORIG / f"{name}.bin"
         data, offsets = mpdata.read_archive(source)
-        while len(offsets) > LOGO_FILE:  # drop an earlier build of the logo
-            data, offsets = drop_last_file(data, offsets)
-        if len(offsets) != LOGO_FILE:
+        if len(offsets) < LOGO_FILE:
             raise SystemExit(f"{source}: {len(offsets)} files, expected {LOGO_FILE} "
                              "(run apply_castaway_wheel_patch.py first)")
         mp7_data = mp7.read(f"files/data/{name}.bin")
         mp7_archive = (mp7_data, list(struct.unpack_from(f">{struct.unpack_from('>I', mp7_data)[0]}I", mp7_data, 4)))
         logo = mpdata.read_file(*mp7_archive, MP7_LOGO)
-        patched, _ = mpdata.append_files(data, offsets, [logo])
+        if len(offsets) == LOGO_FILE:
+            patched, _ = mpdata.append_files(data, offsets, [logo])
+        else:                           # an earlier build: replace its logo, keep the files after it
+            patched, _ = mpdata.replace_file(data, offsets, LOGO_FILE, logo)
         DATA_OUT.mkdir(parents=True, exist_ok=True)
         out.write_bytes(patched)
     print(f"data/board*.bin: Pagoda Peak logo (MP7 file {MP7_LOGO:#x}) as file {LOGO_FILE} of {len(BOARD_ARCHIVES)} archives")
@@ -196,7 +214,11 @@ def patch_welcome():
         header = bank_record((MESS_SOURCE_DIR / name).read_bytes(), BANK, HEADER_FROM)[:4]
         body = bank_record(mp7.read(f"files/mess/{name}"), MP7_BANK, MP7_RECORD)[4:]
         record = header + body + b"\0" * (-(len(header) + len(body)) % 4)
-        patched = messages.append_records(data, {BANK: (BANK_RECORDS, [record])}, f"pagoda_peak {name}")
+        records = messages.bank_records(data, BANK)
+        if len(records) > BANK_RECORDS + 1 and records[BANK_RECORDS] == record:
+            patched = data              # later boards' lines follow it
+        else:
+            patched = messages.append_records(data, {BANK: (BANK_RECORDS, [record])}, f"pagoda_peak {name}")
         MESS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         out.write_bytes(patched)
     print(f"mess/messdata*.bin: Pagoda Peak welcome text as message {WELCOME:#x}")

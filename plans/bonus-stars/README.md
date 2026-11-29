@@ -4,6 +4,7 @@ Status: research only. Everything below is from reading disassembly; nothing has
 
 ## Implementation status
 - **Build pipeline proven:** `src/tools/lib/rebuild_mdpresult.py` assembles the four `mdpresultdll` asm listings, runs `dtk elf fixup`, and relinks via ninja (ninja alone does not see asm edits). Unmodified asm gives a REL with the original SHA-1.
+- **Current pool (built, untested): 3 of 6:** Mini-game (0), Orb (1), Heart (4), Distance (5), Trap Merchant (6), Rigged (7). The Coin Star (3) was revived, then removed from the pool again; its records and table set stay so later ids and rodata offsets don't move. The bullets below record how the pool got here.
 - **Random 3 of 4 (built, not yet run in Dolphin):** `src/tools/patches/apply_random_bonus_patch.py`. Pool = Mini-game, Orb, Action, Coin (revived).
   - `fn_1_17BF8` calls new `fn_1_bonus_run` (partial Fisher-Yates over `fn_8003FD50` = `frandmod`), which runs `fn_1_1245C` for each pick.
   - Instead of widening the message table, ids >= 3 are remapped to column 0 of their own 3-column table; the real id is kept in `lbl_1_bss_14E4` for `fn_1_122F0`, which now reads its stat offset from `lbl_1_rodata_FF8` (0x0A, 0x0C, 0x0E, 0x08).
@@ -13,17 +14,19 @@ Status: research only. Everything below is from reading disassembly; nothing has
   - Distance counter: `GwPlayer+0x106` (padding) is incremented where `moveNum` is decremented (DOL 0x80154BE8 and 0x801A0808, caves at 0x80003F18) and cleared in the board init (0x8014C024). `fn_1_56C` copies it (summed over both members in tag mode) into REL bss `lbl_1_bss_14EC[entry]`; stat offset 0xFF in the award table means "read that array". The results entry itself is untouched.
   - Counts steps that decrement `moveNum`; warps/teleports are not counted. Only the DOL binary is patched (the DOL asm listing is not updated). `tools/patches/apply_random_bonus_patch.py` rebuilds from `asm_pre_random/` each run (English messages: only bank 0x0E, built from the original and spliced into the current file) and deploys REL, messages and Start.dol to `root/`.
 - **Heart Star (built, untested):** Action (2) and Boss (4) are merged. Award 4 is now the Heart Star: entry +0x0E (? spaces) + 0x20 (Duel) + 0x22 (Miracle) + 0x24 (Bowser) + 0x26 (DK), summed. `fn_1_122F0` adds up to four extra offsets per award from `lbl_1_rodata_stat_extra` (8 awards x 4 bytes, 0 ends the list); the second row of `lbl_1_rodata_FF8` is now unused. Award 2 is no longer drawn: the pool is 0, 1, 3, 4, 5, 6 (3 of 6). The Boss records (bank 0x0E 75-82) were reworded to Heart Star; colour 3 (red).
-  - Colours: text colour code `1E nn` sets palette index nn-1. Vanilla uses 2, 3, 5, 6, 7; the Coin Star now uses 1 (untested, unknown shade). Boss uses 3 (red), Distance uses 2 (blue).
+  - Colours: text colour code `1E nn` sets palette index nn-1. Vanilla uses 2, 3, 5, 6, 7. Boss uses 3 (red), Distance uses 2 (blue). (The Coin Star's recolour to 1 was dropped with the Coin Star.)
 
 - **Mini-game Star counts wins (built, untested):** award 0 reads entry +0x0A, now filled from `GwPlayer+0x2A`, which counts minigames won. See the "Mini-game Star counts wins" section in `src/README.md`.
   - Counted in resultDll `fn_1_37D8` (`tools/patches/apply_minigame_wins_patch.py`).
+  - Checked against the disassembly: resultDll's prolog returns to the board at once for MG types 4 (Bowser), 6 (Duel) and 7 (DK), so those never count. Exactly one of `fn_1_560` (party), `fn_1_4B04` (tag) or `fn_1_7D04` (Battle) runs per minigame, each calling `fn_1_37D8` once. Winners of 4P, 1v3 and 2v2 have `+0x28 = 10` (vanilla, MP5 and MP7 ports alike). Battle stores a dense rank there (0 = 1st), and resultDll clears it after paying. So it is +1 per win for 4P, 1v3, 2v2 and Battle 1st place.
   - Reset by the `stw` at DOL `0x8014C00C`.
   - `fn_1_dist_ins` now inserts the stat for awards 0, 5 and 6, reading the offset from `lbl_1_rodata_FF8`.
   - New bank 0x0E records 107-111: the tag first intro and four winner-name pages.
   - The free `GwPlayer` space left is the single byte at +0x0B.
 
-- **Unlucky Star (built, untested):** award 7, pool 0, 1, 3, 4, 5, 6, 7 (3 of 7).
-  - The stat is `GwPlayer+0x104` (coins + 30 x Stars lost to bad luck), counted by `tools/patches/apply_unlucky_patch.py`. See the "Unlucky Star" section in `src/README.md`.
+- **Rigged Star (formerly Unlucky Star; built, untested):** award 7.
+  - The stat is `GwPlayer+0x104` (coins + 30 x Stars lost to bad luck), counted by `tools/patches/apply_unlucky_patch.py` (step name unchanged). See the "Rigged Star" section in `src/README.md`.
+  - Pass-over trap orbs 20-24 run their effect in the orb table's immediate handler (`lbl_80268500` +8, `bctrl` at `0x801D4908`) inside the movement process, without an event process, so they were missed. The counter now sets its flag around that call.
   - `fn_1_56C` copies it (summed per team) into `lbl_1_bss_unl[entry]`; stat offset 0xFE means "read that array".
   - Bank 0x0E records 112-123.
   - Free GwPlayer space left: +0x0B (1 byte) and `starGraph[51]` (+0x9C, 2 bytes).
@@ -90,7 +93,8 @@ The table is full. Offsets 0x10-0x26 form the per-page stat block, and the 0x2A 
 | 0x1B | `donkeyMasuNum` | DK |
 
 - **Increment hook:** `fn_801765AC(playerNo, masuId)` (line 156531) calls `fn_80177100(masuId)` (line 157365, space-type getter) and switches: Blue and Red types 0/1 and 2; "?" type 3; Miracle 4; Duel 5; type 6 is DK if `GwSystem+0x10` bit 6 is 0, otherwise Bowser. In non-party modes only types 3 and 6 count. If `fn_80179ADC` returns nonzero the special-space path through `fn_801D44B8` (line 261278) increments `+0x16` (~0x801D478C, 0x801D47A8).
-- **Pass-over orbs:** that increment is on the landing path only (`r6`/`r28` = 0). Orbs whose type (`fn_801C8EDC`, table `0x80266BDC` + 0x1E) is 2 (ids 20-25: Bob-omb, Thwomp, Podoboo, Tweester, Zap, Koopa Troopa) are skipped on landing and trigger from the pass-over path (`r28` != 0, called per step from `fn_801764A8`, including the final step), which returns at `0x801D4668` without reaching the counter. The Trap Merchant patch counts them with a hook at `0x801D4668` (cave `0x80004018`). The two paths accept opposite orb types, so no orb is counted twice. Not yet tested in Dolphin.
+- **Pass-over orbs:** that increment is on the landing path only (`r6`/`r28` = 0). Orbs whose type (`fn_801C8EDC`, table `0x80266BDC` + 0x1E) is 2 (ids 20-25: Bob-omb, Thwomp, Podoboo, Tweester, Zap, Koopa Troopa) are skipped on landing and trigger from the pass-over path (`r28` != 0, called per step from `fn_801764A8`, including the final step). That path never reaches the counter.
+- **Trap Merchant counter (current):** both paths branch to `.L_801D47EC` only when the owner check `fn_801E6BA4` (own orb, or a teammate's in tag mode) returns 0, which means the orb goes off. The vanilla increment and an earlier pass-over hook at `0x801D4668` both ran *before* that check, so your own orbs counted. The patch now skips the vanilla increment (`0x801D4768` becomes `b`), restores `0x801D4668`, and counts at `0x801D485C` (cave `0x80004018`). That block follows `.L_801D47EC` and runs only when `r26 == 0` (not an orb used on yourself). Not yet tested in Dolphin.
 - **Reset:** `fn_80179DFC(playerNo)` (line 160776), called from board init `fn_8014BE04` (line 107921, ~0x8014BF64), which also zeroes +0x1E, +0x20, +0x22, +0x24, +0x26, +0x28, +0x34.
 - **Orbs used (+0x34):** `fn_80154100` (line 117247, 0x801541F8-0x80154200), only when `capsuleUse` (+0x12) is not -1.
 - **Minigame coins (+0x1E):** `resultDll` `fn_1_37D8` (line 3863), capped at 9999 (0x270F).

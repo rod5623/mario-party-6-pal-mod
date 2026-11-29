@@ -2,11 +2,14 @@
 
 Pool (award ids): 0 Mini-game (minigames WON: GwPlayer+0x2A, counted by
 apply_minigame_wins_patch.py, reset here at 0x8014C00C), 1 Orb,
-7 Unlucky (coins + 30 x Stars lost: GwPlayer+0x104, counted by
-apply_unlucky_patch.py, reset here in the board-init cave), 3 Coin (revived cut content),
+7 Rigged (coins + 30 x Stars lost: GwPlayer+0x104, counted by
+apply_unlucky_patch.py, reset here in the board-init cave),
 4 Heart (? + Duel + Miracle + Bowser + DK spaces, summed), 5 Distance (FEWEST
-spaces moved), 6 Trap Merchant (orbs landed on, plus trap orbs passed over).
+spaces moved), 6 Trap Merchant (orbs set off: hit orbs landed on and trap orbs
+passed or landed on; the player's own and teammate's orbs don't count).
 Award 2 (vanilla Action Star) is folded into the Heart Star and never drawn.
+Award 3 (Coin Star) is not drawn either; its records and table set stay so the
+other ids and rodata offsets don't move.
 
 Always rebuilds from pristine copies, so it is safe to re-run:
 - build/GP6P01/mdpresultdll/asm_pre_random/*.s  -> mdpresultdll asm listings
@@ -50,12 +53,13 @@ GAME_ROOT = ROOT.parent / "root"
 
 BANK = 0x0E
 ORIGINAL_COUNT = 66
-# Award ids the ceremony draws 3 of. Award 2 (Action) is folded into Heart (4).
-DRAW_IDS = [0, 1, 3, 4, 5, 6, 7]
+# Award ids the ceremony draws 3 of. Award 2 (Action) is folded into Heart (4);
+# award 3 (Coin) was removed from the pool.
+DRAW_IDS = [0, 1, 4, 5, 6, 7]
 POOL = len(DRAW_IDS)
 
 # Entry offsets (results-table entry) of each award's stat. 0xFF = distance array.
-# 0xFE = Unlucky array (lbl_1_bss_unl, from GwPlayer+0x104).
+# 0xFE = Rigged array (lbl_1_bss_unl, from GwPlayer+0x104).
 STAT_OFFSETS = [0x0A, 0x0C, 0x0E, 0x08, 0x0E, 0xFF, 0x1C, 0xFE]
 # Up to four extra entry offsets added to the stat (0 = end of list).
 # Heart: ? spaces (0x0E above) + Duel 0x20 + Miracle 0x22 + Bowser 0x24 + DK 0x26.
@@ -63,7 +67,6 @@ STAT_EXTRA = [[0] * 4 for _ in range(8)]
 STAT_EXTRA[4] = [0x20, 0x22, 0x24, 0x26]
 
 # Colour codes (1E nn): 2 blue-ish, 3 red, 5, 6, 7 are used by vanilla text.
-COIN_COLOR = 0x01
 HEART_COLOR = 3
 DIST_COLOR = 2
 MAGNET_COLOR = 3
@@ -239,7 +242,7 @@ NEW_TEXT = f"""
 .endfn fn_1_bonus_run
 
 # Insert the winners' stat as text insert slot 5 ("1F 05") for the Mini-game (0,
-# wins), Distance (5, fewest steps), Trap Merchant (6) and Unlucky (7) Stars.
+# wins), Distance (5, fewest steps), Trap Merchant (6) and Rigged (7) Stars.
 # r3 = winner count.
 .fn fn_1_dist_ins, global
 	stwu r1, -0x10(r1)
@@ -586,62 +589,79 @@ def dol_cave_a(back):
 
 
 STH_STEPS = 0xB0A30106   # sth r5, 0x106(r3): earlier version of the cave
-STW_STEPS = 0x90A30104   # stw r5, 0x104(r3): steps (+0x106) and Unlucky (+0x104)
+STW_STEPS = 0x90A30104   # stw r5, 0x104(r3): steps (+0x106) and Rigged (+0x104)
 
 
 def dol_cave_c(back):
-    # sth r5,0x34(r3); stw r5,0x104(r3) (r5 is 0 here; zeroes +0x104 Unlucky, apply_unlucky_patch.py,
+    # sth r5,0x34(r3); stw r5,0x104(r3) (r5 is 0 here; zeroes +0x104 Rigged, apply_unlucky_patch.py,
     # and +0x106 steps); b back
     return [STH_CAPSULE, STW_STEPS], back
 
 
 CMPWI_R28_0 = 0x2C1C0000   # cmpwi r28, 0
-BNE_SKIP_COUNT = 0x40820068  # bne .L_801D47D0
-NOP = 0x60000000
+BNE_SKIP_COUNT = 0x40820068  # bne .L_801D47D0 (vanilla, at 0x801D4768)
+B_SKIP_COUNT = 0x48000068    # b .L_801D47D0: never run the vanilla landing count
+MR_R3_R27 = 0x7F63DB78       # mr r3, r27 (vanilla, at 0x801D4668)
+STW_R27 = 0x9361000C         # stw r27, 0xc(r1) (vanilla, at 0x801D485C)
 TRAP_CAVE = 0x80004018  # zero-filled, after the step-counter caves
+TRAP_CAVE_WORDS = 10    # 0x80004018-0x80004040: whomp_rich ends here, star_shuffle_bet starts after
+TRAP_HOOK, TRAP_BACK = 0x801D485C, 0x801D4860
+OLD_PASS_HOOK = 0x801D4668  # an earlier version counted pass-over orbs here
+
+
+def patch_trap_merchant(dol):
+    """Trap Merchant stat (GwPlayer+0x16): count each orb a player sets off.
+
+    fn_801D44B8 handles a player meeting an orb on a space. Vanilla bumps +0x16 on the
+    landing path before it checks the orb's owner, so landing on your own orb counted,
+    and pass-over orbs (type 2, ids 20-25) never counted. Every orb that really triggers
+    goes through .L_801D47EC once the owner check (fn_801E6BA4: own or teammate's orb)
+    has failed. The block at 0x801D485C after it only runs when r26 == 0, which leaves out
+    orbs a player uses on themselves. Count there (r30 = player), capped at 99.
+    """
+    # Restore the earlier pass-over hook and skip the vanilla landing count.
+    for address, old_words, want in (
+        (OLD_PASS_HOOK, (MR_R3_R27, encode_branch(OLD_PASS_HOOK, TRAP_CAVE)), MR_R3_R27),
+        (0x801D4768, (BNE_SKIP_COUNT, B_SKIP_COUNT), B_SKIP_COUNT),
+    ):
+        off = dol_offset(dol, address)
+        current = struct.unpack_from(">I", dol, off)[0]
+        if current not in old_words:
+            raise RuntimeError(f"Unexpected word at {address:#x}: {current:#010x}")
+        struct.pack_into(">I", dol, off, want)
+
+    words = [
+        STW_R27,                           # stw r27, 0xc(r1) (displaced instruction)
+        0x1C9E0108,                        # mulli r4, r30, 0x108
+        0x3C848028,                        # addis r4, r4, 0x8028
+        0x88642E86,                        # lbz r3, 0x2E86(r4)  (player table 0x80282E70 + 0x16)
+        0x28030063,                        # cmplwi r3, 99
+        0x4080000C,                        # bge +12 (already capped: skip the store)
+        0x38630001,                        # addi r3, r3, 1
+        0x98642E86,                        # stb r3, 0x2E86(r4)
+        encode_branch(TRAP_CAVE + 32, TRAP_BACK),
+        0,                                 # clears the last word of the earlier 10-word cave
+    ]
+    assert len(words) == TRAP_CAVE_WORDS
+    cave_off = dol_offset(dol, TRAP_CAVE)
+    old = bytes(dol[cave_off:cave_off + 4 * len(words)])
+    new = struct.pack(f">{len(words)}I", *words)
+    old_head = struct.unpack_from(">I", old)[0]
+    # Earlier versions started with cmpwi r28,0 or mulli r4,r30,0x108.
+    if old != new and any(old) and old_head not in (CMPWI_R28_0, 0x1C9E0108, STW_R27):
+        raise RuntimeError(f"Cave at {TRAP_CAVE:#x} is not empty")
+    dol[cave_off:cave_off + len(new)] = new
+    off = dol_offset(dol, TRAP_HOOK)
+    current = struct.unpack_from(">I", dol, off)[0]
+    want = encode_branch(TRAP_HOOK, TRAP_CAVE)
+    if current not in (STW_R27, want):
+        raise RuntimeError(f"Unexpected word at {TRAP_HOOK:#x}: {current:#010x}")
+    struct.pack_into(">I", dol, off, want)
 
 
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
-    # fn_801D44B8 bumps GwPlayer+0x16 (orbs landed on) only on the landing path
-    # (r28 == 0). Orbs that trigger when passed (orb type 2) never reach that code:
-    # the pass-over path (r28 != 0) goes straight to the trigger check at 0x801D4668.
-    # Count there instead (r30 = player), capped at 99 like the landing count.
-    #
-    # An earlier version hooked 0x801D4764/68 (the landing counter) with a cave that also
-    # tried to count trap orbs when r28 != 0; that code was unreachable, so restore it.
-    for address, vanilla in ((0x801D4764, CMPWI_R28_0), (0x801D4768, BNE_SKIP_COUNT)):
-        struct.pack_into(">I", dol, dol_offset(dol, address), vanilla)
-
-    hook, back = 0x801D4668, 0x801D466C
-    cave = TRAP_CAVE
-    # 10 words: 0x80004018-0x80004040 is all that is free here (star_shuffle_bet owns
-    # 0x80004040 onwards, whomp_rich ends at 0x80004018).
-    words = [
-        0x1C9E0108,                        # mulli r4, r30, 0x108
-        0x3C608028,                        # lis r3, 0x8028
-        0x7C841A14,                        # add r4, r4, r3
-        0x88642E86,                        # lbz r3, 0x2E86(r4)  (player table 0x80282E70 + 0x16)
-        0x38630001,                        # addi r3, r3, 1
-        0x28030063,                        # cmplwi r3, 99
-        0x41810008,                        # bgt +8 (already capped: skip the store)
-        0x98642E86,                        # stb r3, 0x2E86(r4)
-        0x7F63DB78,                        # mr r3, r27 (displaced instruction)
-        encode_branch(cave + 36, back),
-    ]
-    cave_off = dol_offset(dol, cave)
-    old = bytes(dol[cave_off:cave_off + 4 * len(words)])
-    new = struct.pack(f">{len(words)}I", *words)
-    old_head = struct.unpack_from(">I", old)[0]
-    if old != new and any(old) and old_head not in (CMPWI_R28_0, 0x1C9E0108):  # earlier versions
-        raise RuntimeError(f"Cave at {cave:#x} is not empty")
-    dol[cave_off:cave_off + len(new)] = new
-    off = dol_offset(dol, hook)
-    current = struct.unpack_from(">I", dol, off)[0]
-    want = encode_branch(hook, cave)
-    if current not in (0x7F63DB78, want):
-        raise RuntimeError(f"Unexpected word at {hook:#x}: {current:#010x}")
-    struct.pack_into(">I", dol, off, want)
+    patch_trap_merchant(dol)
     # Board init zeroes mgCoinBonus with sth r5,0x28(r3) (r5 = 0). Widen it to stw so it
     # also zeroes +0x2A, the minigames-won counter (apply_minigame_wins_patch.py). No cave:
     # the caves after 0x80003F4C belong to apply_whomp_rich_patch.py.
@@ -821,20 +841,20 @@ def build_records(records):
         join(enc("{c7}{#1}{e} and {c7}{#2}{e} of team\n{c5}{#3}{e}!"),
              enc("What a team! Total {c3}Mini-game{e}\nwins: {#5}!")),
     ]
-    # Unlucky Star (UNLUCKY_BASE): after the Mini-game records.
+    # Rigged Star (UNLUCKY_BASE, formerly the Unlucky Star): after the Mini-game records.
     new += star_records(
-        open_p, open_t, UNLUCKY_COLOR, "Unlucky", "Unluckies",
-        ["Now for the {c}Unlucky Star{e}!",
+        open_p, open_t, UNLUCKY_COLOR, "Rigged", "Riggeds",
+        ["Now for the {c}Rigged Star{e}!",
          "This Star goes to whoever lost the\nmost coins and Stars to bad luck...",
          "Every Star lost counts as 30 coins!",
-         "The {c}Unlucky Star{e} goes to........."],
-        "Ouch! There are two\n{c}Unlucky Star{e} winners!",
-        "Yikes! There are three\n{c}Unlucky Star{e} winners!",
+         "The {c}Rigged Star{e} goes to........."],
+        "Ouch! There are two\n{c}Rigged Star{e} winners!",
+        "Yikes! There are three\n{c}Rigged Star{e} winners!",
         "Nobody lost a thing?!\nWhat a lucky bunch!",
-        ["Now for the {c}Unlucky Star{e}...",
+        ["Now for the {c}Rigged Star{e}...",
          "The team that lost the most coins and\nStars to bad luck receives this Star...",
          "Every Star lost counts as 30 coins!",
-         "The {c}Unlucky Star{e} winner is........."],
+         "The {c}Rigged Star{e} winner is........."],
         "What?! Neither team lost a thing?!",
         names=[
             ["{c7}{#1}{e}!", "What rotten luck! That's {#5}\ncoins' worth of losses!"],
@@ -860,9 +880,6 @@ def patch_messages():
     offsets = [struct.unpack_from(">I", data, base + 4 + 4 * i)[0] for i in range(count)]
     bounds = [base + 4 + o for o in offsets] + [end]
     records = [bytes(data[bounds[i]:bounds[i + 1]]) for i in range(count)]
-    # Coin Star gets its own colour (vanilla shares the Orb Star's colour 6).
-    for i in (0x0F, 0x10, 0x11, 0x23):
-        records[i] = records[i].replace(b"\x1e\x06", bytes([0x1E, COIN_COLOR]))
     records += build_records(records)
     assert len(records) == ORIGINAL_COUNT + NEW_COUNT
 

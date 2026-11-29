@@ -175,6 +175,17 @@ def compose(pill, name):
     return canvas.convert("RGB")
 
 
+def labels(sprite):
+    """Every label of `sprite`, in bank order."""
+    return [bank_image(sprite, i) for i in range(len(sprite["banks"]))]
+
+
+def starts_with(blob, shorter):
+    """True when label sprite `blob` holds all of sprite `shorter`'s labels, in order, and more after them."""
+    ours, theirs = labels(read_sprite(shorter)), labels(read_sprite(blob))
+    return len(theirs) > len(ours) and all(a.tobytes() == b.tobytes() for a, b in zip(ours, theirs))
+
+
 def label_sprite(vanilla_blob, language_file):
     """The vanilla 6-label sprite `vanilla_blob` with Pagoda Peak's label added as bank 6."""
     sprite = read_sprite(vanilla_blob)

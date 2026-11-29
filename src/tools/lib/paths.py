@@ -13,6 +13,12 @@ MP7_ISO = ORIG.parent / "GP7P01.iso"    # the user's Mario Party 7 PAL disc (git
 MP7_ORIG = ORIG.parent / "GP7P01"       # its Dolphin extract (sys/, files/), used instead of the ISO if present
 MP5_ISO = ORIG.parent / "Mario Party 5 (Europe) (En,Fr,De,Es,It).iso"   # the user's Mario Party 5 PAL disc (GP5P01)
 MP5_ORIG = ORIG.parent / "GP5P01"       # its Dolphin extract, used instead of the ISO if present
+MPDS_ROM = ORIG.parent / "Mario Party DS (Europe) (En,Fr,De,Es,It) (Rev 1).nds"   # the user's Mario Party DS ROM (git-ignored)
+PINBALL_ORIG = ORIG.parent / "pinball"   # the user's pictures and music for Bowser's Pinball Machine (git-ignored)
+PINBALL_LOGO = PINBALL_ORIG / "logo.png"
+PINBALL_MUSIC = PINBALL_ORIG / "bowsers-pinball-track.m4a"
+PINBALL_SNAG_SPRITE = PINBALL_ORIG / "snag-bag-sprite.png"
+MPDS_TEXTURES = ORIG.parent / "mpds_textures"   # optional hand/AI-upscaled MPDS textures, <texture name>.png (git-ignored)
 
 ASM_TEXT = BUILD / "asm" / "auto_03_800EF6C8_text.s"
 ASM_DATA = BUILD / "asm" / "auto_07_80259D80_data.s"

@@ -12,7 +12,9 @@ yourself (see below). The US version (GP6E01) is not supported by the patches.
 - **Bowser and DK spaces:** new Bowser Bonus and Bowser Mini-Game outcomes, 50/50 DK
   split and new DK Bonus results.
 - **Bonus Stars:** three Bonus Stars drawn at random from a larger pool, including the new
-  Unlucky Star. The Mini-game Star counts minigames won, not coins.
+  Rigged Star. The Mini-game Star counts minigames won, not coins.
+- **New boards:** Pagoda Peak (from Mario Party 7) and Bowser's Pinball Machine (from Mario Party DS,
+  with a new Snag Bag orb), on a second board select page.
 - **Orbs:** a new Star Trap orb that steals a Star.
 - **Minigames:** a new 4-player minigame (Close Call, written in C), Battle and Duel copies of
   existing games, shorter 1v3 time limits, adjusted odds, excluded games, and every minigame
@@ -42,8 +44,10 @@ message banks, data archives and the rules that keep patches from breaking each 
 | `src/orig/GP6P01/` | **You add this:** the disc extracted with Dolphin. The build reads it. Not tracked. |
 | `src/orig/GP7P01.iso`, `src/orig/pagoda_screens/` | **You add these for Pagoda Peak:** your Mario Party 7 disc and a board picture (Setup, step 5). Not tracked. |
 | `root/` | **You add this:** the disc extracted with GameCube Rebuilder. The patches are copied in here and an ISO is rebuilt from it. Not tracked. |
+| `src/orig/Mario Party DS (Europe) (En,Fr,De,Es,It) (Rev 1).nds` | **You add this for Bowser's Pinball Machine:** your Mario Party DS ROM (Setup, step 6). Not tracked. |
+| `src/orig/pinball/` | **You add this for Bowser's Pinball Machine:** two pictures and a music recording (Setup, step 6). Not tracked. |
 | `boards/` | Design notes and reference images for the board changes. |
-| `plans/` | Design and research notes: bonus stars, orbs, minigame pools, Faire Square, the Pagoda Peak port. |
+| `plans/` | Design and research notes: bonus stars, orbs, minigame pools, Faire Square, the board and minigame ports. |
 | `backups/` | Board scripts save copies of board files here before editing them. Not tracked. |
 
 The scripts use these relative paths, so keep the folders side by side.
@@ -63,7 +67,8 @@ clone needs them. The scripts expect the exact file names shown.
 | Python packages (Pillow, requests, gclib) | see `requirements.txt` | — | `pip install -r requirements.txt` |
 | decomp-toolkit | **v1.8.4** | `src/tools/bin/dtk-windows-x86_64.exe` | [GitHub release](https://github.com/encounter/decomp-toolkit/releases/tag/v1.8.4) |
 | Ninja | **1.13.2** | `src/tools/bin/ninja.exe` | [GitHub release](https://github.com/ninja-build/ninja/releases/tag/v1.13.2) (`ninja-win.zip`) |
-| VGAudio CLI | latest | `src/tools/bin/VGAudioCli.exe` | [GitHub releases](https://github.com/Thealexbarney/VGAudio/releases). Encodes Close Call's music; only the `closecall` step needs it. |
+| VGAudio CLI | latest | `src/tools/bin/VGAudioCli.exe` | [GitHub releases](https://github.com/Thealexbarney/VGAudio/releases). Encodes music; the `closecall` and `pinball_identity` steps need it. |
+| ffmpeg | any recent | on `PATH` | [ffmpeg.org](https://ffmpeg.org/download.html). Decodes the music of Bowser's Pinball Machine; only `pinball_identity` needs it. |
 | Dolphin | any recent | anywhere | [dolphin-emu.org](https://dolphin-emu.org/). Extracts the disc and plays the result. |
 | GameCube Rebuilder (GCR) | 1.1 | anywhere | romhacking.net. Exports `root/` (the ISO is rebuilt with `build_iso`). Needs .NET Framework 4.5.2 or newer (included in Windows 10 and 11). |
 
@@ -107,6 +112,16 @@ compare decompiled functions with the original. `configure.py` writes its `objdi
    Without them the full run stops at `pagoda_peak`. To build without Pagoda Peak, leave out
    `clone_board`, `pagoda_peak` and `pagoda_board`, and also `party_pages`, because the board
    select can't load its page-2 pictures without `pagoda_board`.
+6. **For Bowser's Pinball Machine** (the 8th party board, ported from Mario Party DS, still being tested), the steps
+   `pinball_archive` to `pinball_snagbag` also need:
+   - your own **Mario Party DS (Europe) ROM** in `src/orig/`, under the file name in the table above;
+   - in `src/orig/pinball/`: `logo.png` (the DS board's name screen), `bowsers-pinball-track.m4a` (its music) and
+     `snag-bag-sprite.png` (the Snag Bag item);
+   - ffmpeg and VGAudio CLI (see Requirements).
+
+   Without them the full run stops at the first `pinball_*` step that is missing something. The steps before it are
+   applied, but the board's slot on page 2 of the board select is unfinished, so don't pick it. More in
+   [src/docs/bowsers-pinball.md](src/docs/bowsers-pinball.md).
 
 ## Build and patch
 
