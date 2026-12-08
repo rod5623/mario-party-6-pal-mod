@@ -27,14 +27,13 @@ mp7_minigames. Idempotent.
 Status: tried by the user in Dolphin (2026-11-29): "seems good"; the points were not reported one by one.
 """
 import shutil
-import struct
 import subprocess
 import wave
 
 from PIL import Image
 
 from tools.audio import pdt
-from tools.lib import extra_boards, messages, mpdata
+from tools.lib import board_identity, extra_boards, mpdata
 from tools.lib.paths import (BUILD, DATA_ORIG, DATA_OUT, MESS_NAMES, MESS_OUTPUT_DIR, MESS_SOURCE_DIR, PINBALL_LOGO,
                              PINBALL_MUSIC)
 from tools.mpds import identity_art
@@ -46,7 +45,6 @@ from tools.patches import apply_star_trap_orb_patch as trap
 
 BOARD = extra_boards.BOWSERS_PINBALL
 WELCOME_LINES = ("Welcome to", "Bowser's Pinball Machine")
-ORB_LIST_REMOVED = pagoda_board.REMOVED_ORBS        # Snack, as on Pagoda Peak
 # percent of Snowflake Lake's weights, by orb id: Mushroom, Super, Sluggish, Metal
 MUSHROOM_PERCENT = {0x00: 90, 0x01: 70, 0x02: 80, 0x03: 65}
 WEIGHTS_AT = 4                                      # a row: orb id, 3 prices, 12 weights
@@ -72,16 +70,8 @@ def patch_logos():
     for name in pagoda_peak.BOARD_ARCHIVES:
         out = DATA_OUT / f"{name}.bin"
         data, offsets = mpdata.read_archive(out if out.exists() else DATA_ORIG / f"{name}.bin")
-        if len(offsets) < number:
-            raise SystemExit(f"{out}: {len(offsets)} files, expected {number} (run apply_mp7_minigames_patch.py first)")
-        sprite = logo_sprite(mpdata.read_file(data, offsets, extra_boards.PAGODA_PEAK.logo_file))
-        if len(offsets) == number:
-            data, _ = mpdata.append_files(data, offsets, [sprite])
-        else:
-            bitmap = mpdata.parse_anm(mpdata.read_file(data, offsets, number))["bmps"][0]
-            if (bitmap["w"], bitmap["h"]) != identity_art.SIZE:
-                raise RuntimeError(f"{out}: file {number} is not this step's logo")
-            data, _ = mpdata.replace_file(data, offsets, number, sprite)
+        template = mpdata.read_file(data, offsets, extra_boards.PAGODA_PEAK.logo_file)
+        data = board_identity.with_logo(data, offsets, number, logo_sprite(template), str(out))
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
     print(f"data/board*.bin: {BOARD.name}'s logo as file {number}")
@@ -89,12 +79,7 @@ def patch_logos():
 
 # --- welcome line -----------------------------------------------------------------------------------------
 def welcome_record(header):
-    """The welcome line behind a vanilla record's 4-byte header: the name on its own line, in the name's colour."""
-    first, name = WELCOME_LINES
-    body = (messages.INDENT + messages.encode(first + "\n") + messages.INDENT + b"\x1e\x05"
-            + messages.encode(name.replace("'", "\\")) + b"\x1e\x08" + messages.encode("!") + b"\xff\0")
-    record = header + body
-    return record + b"\0" * (-len(record) % 4)
+    return board_identity.welcome_record(header, WELCOME_LINES)
 
 
 def patch_welcome():
@@ -104,12 +89,7 @@ def patch_welcome():
         source = MESS_SOURCE_DIR / name
         data = (out if out.exists() else source).read_bytes()
         record = welcome_record(pagoda_peak.bank_record(source.read_bytes(), bank, pagoda_peak.HEADER_FROM)[:4])
-        records = messages.bank_records(data, bank)
-        if len(records) == index:
-            data = messages.append_records(data, {bank: (index, [record])}, f"pinball_identity {name}")
-        elif len(records) < index or records[index] != record:
-            raise RuntimeError(f"{name}: bank {bank:#x} record {index} is not this step's "
-                               "(run apply_pagoda_peak_patch.py first)")
+        data = board_identity.with_welcome(data, bank, index, record, f"pinball_identity {name}")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
     print(f"mess/messdata*.bin: {BOARD.name}'s welcome line as message {(bank << 16) | index:#x}")
@@ -118,15 +98,8 @@ def patch_welcome():
 # --- results label ----------------------------------------------------------------------------------------
 def label_sprite(current):
     """`current` (vanilla's labels and Pagoda Peak's, perhaps ours already) with the board's label as its bank."""
-    sprite = label.read_sprite(current)
-    label.check_layout(sprite)
-    bank = BOARD.label_bank
-    if len(sprite["banks"]) not in (bank, bank + 1):
-        raise RuntimeError(f"label sprite has {len(sprite['banks'])} banks, expected {bank} "
-                           "(run apply_pagoda_board_patch.py first)")
-    labels = label.labels(sprite)[:bank]
-    labels.append(identity_art.results_label(label.blank_pill(labels[label.PILL_BANK])))
-    return label.build_sprite(sprite, labels)
+    return label.with_bank(current, BOARD.label_bank,
+                           lambda labels: identity_art.results_label(label.blank_pill(labels[label.PILL_BANK])))
 
 
 def write_labels():
@@ -153,28 +126,19 @@ def rarer_mushroom(row):
 def orb_list(source):
     """`source` (an orb list file) without the rows of ORB_LIST_REMOVED and with rarer mushrooms."""
     size = pagoda_board.ORB_ROW
-    rows = [source[i:i + size] for i in range(0, len(source), size)]
-    kept = [row for row in rows if row[0] not in ORB_LIST_REMOVED]
-    if len(kept) != len(rows) - len(ORB_LIST_REMOVED) or not pagoda_board.is_orb_list(source):
-        raise RuntimeError("Snowflake Lake's orb list isn't the one this patch was written against")
-    return b"".join(map(rarer_mushroom, kept))
+    kept = pagoda_board.without_removed_orbs(source)
+    return b"".join(rarer_mushroom(kept[i:i + size]) for i in range(0, len(kept), size))
 
 
 def write_orb_list():
     out = DATA_OUT / pagoda_board.CAPSULE
     if not out.exists():
         raise SystemExit(f"{out} is missing: run apply_pagoda_board_patch.py first")
-    entries = trap.capsule_entries(out.read_bytes())
     number = BOARD.orb_file
-    if len(entries) < number:
-        raise SystemExit(f"{out}: {len(entries)} entries, expected {number} (run apply_pagoda_board_patch.py first)")
     vanilla, offsets = mpdata.read_archive(DATA_ORIG / pagoda_board.CAPSULE)
     ours = trap.compress_entry(orb_list(mpdata.read_file(vanilla, offsets, pagoda_board.ORB_SOURCE)))
-    if len(entries) > number:
-        current = mpdata.read_file(trap.pack_capsule([entries[number]]), [8], 0)
-        if not pagoda_board.is_orb_list(current):
-            raise RuntimeError(f"{out}: entry {number} is not an orb list")
-    entries[number:number + 1] = [ours]
+    entries = board_identity.set_entry(trap.capsule_entries(out.read_bytes()), number, ours,
+                                       pagoda_board.is_orb_list_entry, str(out))
     out.write_bytes(trap.pack_capsule(entries))
     print(f"data/{out.name}: {BOARD.name}'s orb list as entry {number} ({BOARD.orb_list:#x})")
 
@@ -214,21 +178,11 @@ def encode_music():
 
 def patch_music():
     number = BOARD.music_track
-    if not PDT_OUT.exists():
-        raise SystemExit(f"{PDT_OUT} is missing: run apply_mp7_minigames_patch.py first")
-    count = struct.unpack_from(">H", PDT_OUT.read_bytes(), 2)[0]
-    if count < number:
-        raise SystemExit(f"{PDT_OUT}: {count} tracks, expected {number} (run apply_mp7_minigames_patch.py first)")
-    track = encode_music()
-    if count > number:
-        current = pdt.read_track(PDT_OUT.read_bytes(), number)
-        if (current.left, current.right, current.volume) != (track.left, track.right, track.volume):
-            raise RuntimeError(f"{PDT_OUT}: track {number} is not this recording: run apply_all.py --from closecall")
+    if board_identity.add_track(PDT_OUT, number, encode_music(), "this recording"):
+        print(f"sound/MP6_Str.pdt: track {number} = {BOARD.name}'s music "
+              f"(loops from {LOOP_START / RATE:.2f} s to {LOOP_END / RATE:.2f} s)")
+    else:
         print(f"sound/MP6_Str.pdt: track {number} already holds {BOARD.name}'s music")
-        return
-    pdt.append_tracks(PDT_OUT, PDT_OUT, [track])
-    print(f"sound/MP6_Str.pdt: track {number} = {BOARD.name}'s music "
-          f"(loops from {LOOP_START / RATE:.2f} s to {LOOP_END / RATE:.2f} s)")
 
 
 def main():

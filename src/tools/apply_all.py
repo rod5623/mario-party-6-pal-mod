@@ -100,8 +100,14 @@ STEPS = [
     "pinball_friend",  # board 12's Friend spaces: atlas cell, draw hook in DOL section 21; always-Bowser space hooks in section 19; message bank 0x4C after pagoda_board's 0x4B; the event is in pinball_archive's REL
     "pinball_identity",  # board 12's logo, welcome line, results label, orb list and music: its track and logo file follow mp7_minigames' (and its capsule and label entries pagoda_board's)
     "pinball_snagbag",  # the Snag Bag orb (id 9): DOL section 19 hooks (after pagoda_board's) and a row in board 12's orb list, which pinball_identity rewrites, so after it
+    "orb_path_guard",  # depth limit for the CPU orb-throw path searches (board 12's short loop sent them round forever): caves in DOL section 19 after pinball_friend's, so after it
+    "koopa_board",  # board 13 (Koopa's Tycoon Town) on the board select: description and mdparty.bin; slot, sound group and table rows are the registry's, written by clone_board, pagoda_peak and pagoda_board
+    "koopa_archive",  # board 13's archives w09.bin / w09p.bin, message bank 0x4D and C board REL; its data dirs are the next after pinball_archive's and its bank follows pinball_friend's 0x4C, so after both; no ninja
+    "koopa_hooks",  # board 13's DOL hooks (the DK / Bowser landing) in section 22, text slot 6, which starts where clone_board's section 21 ends; its hook words are set by koopa_archive's REL; its Lucky picture goes over pinball_friend's bmasu.bin and MasuDraw hook, so after that too
+    "koopa_identity",  # board 13's pause logo, welcome line, results label, orb list and music: its logo file, label bank, capsule entry and track are the ones after pinball_identity's (and capsule entry 90 is pinball_snagbag's), so after those
+    "koopa_car_sounds",  # board 13's two car sounds as music-archive tracks 146 and 147, the ones after koopa_identity's 145
 ]
-TEST_AIDS = ["battle_always", "duel_test_aid", "closecall_always"]  # appended last when requested
+TEST_AIDS = ["battle_always", "duel_test_aid", "closecall_always", "koopa_coins"]  # appended last when requested
 
 
 def run(cmd, cwd):

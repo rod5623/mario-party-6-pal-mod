@@ -13,8 +13,9 @@ yourself (see below). The US version (GP6E01) is not supported by the patches.
   split and new DK Bonus results.
 - **Bonus Stars:** three Bonus Stars drawn at random from a larger pool, including the new
   Rigged Star. The Mini-game Star counts minigames won, not coins.
-- **New boards:** Pagoda Peak (from Mario Party 7) and Bowser's Pinball Machine (from Mario Party DS,
-  with a new Snag Bag orb), on a second board select page.
+- **New boards:** Pagoda Peak (from Mario Party 7), Bowser's Pinball Machine (from Mario Party DS,
+  with a new Snag Bag orb) and Koopa's Tycoon Town (from Mario Party 8, with its hotels and events; Koopa Darts not
+  yet), on a second board select page.
 - **Orbs:** a new Star Trap orb that steals a Star.
 - **Minigames:** a new 4-player minigame (Close Call, written in C), Battle and Duel copies of
   existing games, shorter 1v3 time limits, adjusted odds, excluded games, and every minigame
@@ -45,7 +46,9 @@ message banks, data archives and the rules that keep patches from breaking each 
 | `src/orig/GP7P01.iso`, `src/orig/pagoda_screens/` | **You add these for Pagoda Peak:** your Mario Party 7 disc and a board picture (Setup, step 5). Not tracked. |
 | `root/` | **You add this:** the disc extracted with GameCube Rebuilder. The patches are copied in here and an ISO is rebuilt from it. Not tracked. |
 | `src/orig/Mario Party DS (Europe) (En,Fr,De,Es,It) (Rev 1).nds` | **You add this for Bowser's Pinball Machine:** your Mario Party DS ROM (Setup, step 6). Not tracked. |
+| `src/orig/mp8-extracted/DATA/` | **You add this for Koopa's Tycoon Town** (the 9th board; its build steps read it): a Dolphin extract of your Mario Party 8 PAL disc (RM8P01). Not tracked. |
 | `src/orig/pinball/` | **You add this for Bowser's Pinball Machine:** two pictures and a music recording (Setup, step 6). Not tracked. |
+| `src/orig/koopa/` | **You add this for Koopa's Tycoon Town:** three pictures and two car sounds (Setup, step 7). Not tracked. |
 | `boards/` | Design notes and reference images for the board changes. |
 | `plans/` | Design and research notes: bonus stars, orbs, minigame pools, Faire Square, the board and minigame ports. |
 | `backups/` | Board scripts save copies of board files here before editing them. Not tracked. |
@@ -68,7 +71,7 @@ clone needs them. The scripts expect the exact file names shown.
 | decomp-toolkit | **v1.8.4** | `src/tools/bin/dtk-windows-x86_64.exe` | [GitHub release](https://github.com/encounter/decomp-toolkit/releases/tag/v1.8.4) |
 | Ninja | **1.13.2** | `src/tools/bin/ninja.exe` | [GitHub release](https://github.com/ninja-build/ninja/releases/tag/v1.13.2) (`ninja-win.zip`) |
 | VGAudio CLI | latest | `src/tools/bin/VGAudioCli.exe` | [GitHub releases](https://github.com/Thealexbarney/VGAudio/releases). Encodes music; the `closecall` and `pinball_identity` steps need it. |
-| ffmpeg | any recent | on `PATH` | [ffmpeg.org](https://ffmpeg.org/download.html). Decodes the music of Bowser's Pinball Machine; only `pinball_identity` needs it. |
+| ffmpeg | any recent | on `PATH` | [ffmpeg.org](https://ffmpeg.org/download.html). Decodes the music of Bowser's Pinball Machine (`pinball_identity`) and the car sounds of Koopa's Tycoon Town (`koopa_car_sounds`). |
 | Dolphin | any recent | anywhere | [dolphin-emu.org](https://dolphin-emu.org/). Extracts the disc and plays the result. |
 | GameCube Rebuilder (GCR) | 1.1 | anywhere | romhacking.net. Exports `root/` (the ISO is rebuilt with `build_iso`). Needs .NET Framework 4.5.2 or newer (included in Windows 10 and 11). |
 
@@ -122,6 +125,17 @@ compare decompiled functions with the original. `configure.py` writes its `objdi
    Without them the full run stops at the first `pinball_*` step that is missing something. The steps before it are
    applied, but the board's slot on page 2 of the board select is unfinished, so don't pick it. More in
    [src/docs/bowsers-pinball.md](src/docs/bowsers-pinball.md).
+7. **For Koopa's Tycoon Town** (the 9th party board, ported from Mario Party 8), the steps `koopa_board` to
+   `koopa_car_sounds` also need:
+   - a Dolphin extract of your own **Mario Party 8 (Europe) disc** (RM8P01) in `src/orig/mp8-extracted/DATA/`
+     (right-click the game > Properties > Filesystem > Extract Entire Disc). The WBFS image itself can't be read;
+   - in `src/orig/koopa/`: `render.png` (a picture of the board, for the board select), `logo.png` (MP8's logo for
+     the board), `card.png` (MP8's board card, for the pause logo and name card), `car_arrive.mp3` and
+     `car_moving.mp3` (a car pulling up and a car on the move);
+   - ffmpeg, VGAudio CLI and scipy (see Requirements and `requirements.txt`).
+
+   Without them the full run stops at the first `koopa_*` step that is missing something. More in
+   [src/docs/koopas-tycoon-town.md](src/docs/koopas-tycoon-town.md).
 
 ## Build and patch
 

@@ -304,3 +304,13 @@ def test_capsule_assets_exist():
     from tools.patches import apply_star_trap_orb_patch
     for name in apply_star_trap_orb_patch.CAPSULE_NEW_ENTRIES:
         assert (TOOLS / "assets" / name).is_file()
+
+
+def test_star_trap_is_left_out_on_tycoon_town():
+    from tools.lib import extra_boards
+    from tools.patches import apply_star_trap_orb_patch as trap
+    assert trap.STAR_TRAP_EXCLUDED_BOARDS == (extra_boards.KOOPAS_TYCOON_TOWN.board_no,)
+    words, _ = trap.assemble(trap.REGIONS["d"][0], trap.cave_list(), trap.REGIONS["d"][1])
+    texts = [text for _, _, text in words]
+    check = texts.index("cmpwi r26, 0xd")
+    assert texts[check + 1].startswith("beq ")

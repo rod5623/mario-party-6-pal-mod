@@ -165,9 +165,10 @@ fills 0–1 and 7–14. The mod adds:
 | data 16 | `0x802F7DA0`–`0x802F8DA0` (`0x1000`) | `castaway_spare_change` | Board event code, **full** |
 | data 17 | `0x802F8DA0`–`0x802F9DA0` (`0x1000`) | `egadd_morpher` | Board event code, Rigged Star (`unlucky`) |
 | text 2 ("section 18") | `0x802F9DA0`–`0x802FA1A0` (`0x400`) | `clone_board`, `pagoda_peak` | Board-alias stubs and the `w07dll.rel` path (to `0x802F9EA8`); board 11's moved tables (`0x802F9EC0`–`0x802FA060`); free from `0x802FA060` |
-| text 3 ("section 19") | `0x802FA1A0`–`0x802FB1A0` (`0x1000`) | `pagoda_board` | The `data/w07.bin` path; the moved data dir table (262 entries + terminator, `0x802FA1C0`–`0x802FA9F8`); the moved orb list table (`0x802FAA00`–`0x802FAA68`); the results label stub (`0x802FAA80`–`0x802FAAA0`); the Cannon orb's hook words (`0x802FAAA0`, `0x802FAAA4`, set by the board REL) and exec/kill stubs (`0x802FAAC0`, `0x802FAAE0`–`0x802FAAF8`) and CPU hook word (`0x802FAAA8`); the moved CPU orb table (`0x802FAB00`–`0x802FAF50`, 24 rows) and the Cannon's CPU stub (`0x802FAF60`–`0x802FAF88`); free from `0x802FAFA0`. `pinball_snagbag` has the Snag Bag's four hook words and stubs at `0x802FA200`–`0x802FA2C0`; `pagoda_board`'s board-number cave before the orb list read is at `0x802FA2C0`–`0x802FA2DC`; `pinball_friend`'s always-Bowser hook word and caves are at `0x802FA300`–`0x802FA380`; the rest of `0x802FA1C0`–`0x802FAA00` (the dir table's first home) is free |
+| text 3 ("section 19") | `0x802FA1A0`–`0x802FB1A0` (`0x1000`) | `pagoda_board` | The `data/w07.bin` path; the moved data dir table (262 entries + terminator, `0x802FA1C0`–`0x802FA9F8`); the moved orb list table (`0x802FAA00`–`0x802FAA68`); the results label stub (`0x802FAA80`–`0x802FAAA0`); the Cannon orb's hook words (`0x802FAAA0`, `0x802FAAA4`, set by the board REL) and exec/kill stubs (`0x802FAAC0`, `0x802FAAE0`–`0x802FAAF8`) and CPU hook word (`0x802FAAA8`); the moved CPU orb table (`0x802FAB00`–`0x802FAF50`, 24 rows) and the Cannon's CPU stub (`0x802FAF60`–`0x802FAF88`); free from `0x802FAFA0`. `pinball_snagbag` has the Snag Bag's four hook words and stubs at `0x802FA200`–`0x802FA2C0`; `pagoda_board`'s board-number cave before the orb list read is at `0x802FA2C0`–`0x802FA2DC`; `pinball_friend`'s always-Bowser hook word and caves are at `0x802FA300`–`0x802FA380`; `orb_path_guard`'s depth caves at `0x802FA380`–`0x802FA3C0`; the rest of `0x802FA1C0`–`0x802FAA00` (the dir table's first home) is free |
 | text 4 ("section 20") | `0x802FB1A0`–`0x803031A0` (`0x8000`) | `mgtable_move` | The tables section (`tools.lib.minigames`): MgDataTbl `+0x0000` (`NEW_BASE`, 165 rows: indices 0–163 and the terminator); the overlay table `+0x5000` (`OVERLAY_TABLE`, 256 slots, `mg_capacity`); the data dir table `+0x5800` (`DATA_DIR_TABLE`, 384 slots, `pagoda_board`); a string pool for new paths `+0x6400`–`+0x7000` (`mp7_minigames`, rebuilt whole each run; the `CharMotionCreate` motion-tag hook that was in its last 0x100 bytes is now in section 15 `+0x2000`); code caves `+0x7000` (`mg_capacity` `+0x7000`–`+0x7100`; `mp7_minigames` `+0x7100`–`+0x7800`: sound shim, guard thunks, shims, a zero word, sound table); the Battle thumbnail table `+0x7800` (`BATTLE_THUMBS`, 64 rows of 0xC: `battle_thumbs`' 10, then `mp7_minigames`' Battle games); the pause list `+0x7B00`–`+0x7E24` (`PAUSE_LIST`, `mg_capacity`); extension rows of `sndGrpTable` `+0x7E40`–`+0x8000` (`SOUND_GROUPS`, `mp7_minigames`) |
-| text 5 ("section 21") | `0x803031A0`–`0x803039A0` (`0x800`) | `clone_board` | The extra boards: sound group lookup (`+0x0`), results label lookup (`+0x100`), `pagoda_peak`'s board tables (`+0x280`), `pinball_friend`'s hook word and draw cave (`+0x650`–`+0x680`), REL path strings (`+0x680`), archive path strings (`+0x780`, `pinball_archive`). **Full** |
+| text 5 ("section 21") | `0x803031A0`–`0x803039A0` (`0x800`) | `clone_board` | The extra boards: sound group lookup (`+0x0`), results label lookup (`+0x100`), `pagoda_peak`'s board tables (`+0x280`), `pinball_friend`'s hook word and draw cave (`+0x650`–`+0x680`), REL path strings (`+0x680`; board 13's at `0x80303860`), archive path strings (`+0x780`, `pinball_archive` and `koopa_archive`; board 13's two at `0x80303960` and `0x80303970`). **Full** |
+| text 6 ("section 22") | `0x803039A0`–`0x80303AA0` (`0x100`) | `koopa_hooks` | Board 13's hooks: the DK / Bowser landing hook word (`+0x0`) and cave (`+0x4`–`+0x30`), the Lucky space picture's hook word (`+0x30`) and cave (`+0x34`–`+0x60`), `test_aids/koopa_coins`'s word (`+0xF0`). Free: `+0x60`–`+0xF0` and `+0xF4`–`+0x100`. **The last text slot** |
 
 New sections start at the old `__ArenaLo` (`0x802F49A0`), so the heap must start after them.
 `mgtable_move` hooks `OSSetArenaLo` (`0x800994B0`) to a clamp cave at `0x80004D18`
@@ -176,9 +177,9 @@ the `lis`/`ori` pair to its own end, and only ever raises it. `mgtable_move` add
 above sections 16–19 (which later steps add at fixed addresses), so the clamp ends at `0x803031A0`
 from the start and the others leave it. All 11 data slots are now used (15–17 above), but text
 slots 2–6 load the same way: `clone_board` put section 18 in text slot 2, `pagoda_board` section 19
-in text slot 3, `mgtable_move` section 20 in text slot 4 and `clone_board` section 21 in text slot 5.
-The next one (text slot 6, the last) starts at `0x803039A0`. Copy `add_section()` from
-`apply_pagoda_board_patch.py`.
+in text slot 3, `mgtable_move` section 20 in text slot 4, `clone_board` section 21 in text slot 5
+and `koopa_hooks` section 22 in text slot 6 (`0x803039A0`, the last). **No section slot is left**:
+new code goes in the free parts of the existing sections.
 
 **Init area (text section 0, `0x80003100`–`0x800056C0`, TRK exception vectors).** Each
 0x100-byte vector has zero padding, typically `0x8000xx18`–`0x8000xxE4`. A script's declared
@@ -330,7 +331,7 @@ A message id in code is `(bank << 16) | record`. For example, `MSG_BASE = 0x3300
   previous patch's `BANK_RECORDS + len(RECORDS)`, so the record numbers are fixed.
 - **Add a new bank:** `set_bank(source, bank, records, label)` appends it after the vanilla 75
   (0x00–0x4A); a re-run replaces it and keeps banks appended after it. `pagoda_board` owns bank 0x4B and
-  `pinball_friend` 0x4C, so the next new bank is 0x4D.
+  `pinball_friend` 0x4C, `koopa_archive` 0x4D, so the next new bank is 0x4E.
 
 **Bank owners (collected from the scripts):**
 
@@ -350,6 +351,7 @@ A message id in code is `(bank << 16) | record`. For example, `MSG_BASE = 0x3300
 | 0x3F | bowser_bonus, bowser_bonus_fix, bowser_minigame | bowser_minigame appends after the other two |
 | 0x4B (75) | pagoda_board | New bank after the vanilla ones: Pagoda Peak's text (MP7 bank 0x14, 57 records) |
 | 0x4C (76) | pinball_friend | New bank: Bowser's Pinball Machine's text (Friend space, board events, Snag Bag) |
+| 0x4D (77) | koopa_archive | New bank: Koopa's Tycoon Town's text (MP8 bank 24) |
 | 65 | closecall | Instructions (records 479–481) |
 
 ---

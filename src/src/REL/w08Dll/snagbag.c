@@ -291,14 +291,16 @@ static s32 SnagUse(s32 player, s32 capsule)
     return 0;
 }
 
-/* Instead of the CPU orb table, which has no row for this orb (the DOL's two mbCapComChanceGet calls) */
+/* Instead of the CPU orb table, which has no row for this orb (the DOL's two mbCapComChanceGet calls).
+   "Can't use" must be -1, not 0: apply_cpu_landing_patch.py raises a use chance of 0 to 1, and the CPU would then
+   pick the bag, have the use refused (SnagUse) and pick it again forever. */
 static s32 SnagComChance(s32 capsule, s32 player, s32 mode)
 {
     s32 rivals[RIVALS];
 
     switch (mode) {
     case CHANCE_USE:
-        return Rivals(player, rivals) > 0 ? CPU_CHANCE : 0;
+        return Rivals(player, rivals) > 0 ? CPU_CHANCE : -1;
     case CHANCE_TABLE:
         return CPU_CHANCE;
     case CHANCE_THROW:

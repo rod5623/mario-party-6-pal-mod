@@ -2,7 +2,8 @@
 
 A player who lands on it loses 1 Star (if they have one) and the owner gains it. Orb ID 14,
 reusing the Piranha handler (fn_801A3BC8): five of its coin sites branch on the orb ID. Costs
-10 coins and is offered about as often as a typical orb on the six main boards (STAR_TRAP_ODDS).
+10 coins and is offered about as often as a typical orb on the six main boards (STAR_TRAP_ODDS). Not offered on Koopa's Tycoon Town
+(STAR_TRAP_EXCLUDED_BOARDS).
 
 - DOL: orb data (lbl_80266BDC) and event table (lbl_80268500) rows, and code in the
   init-section caves REGIONS (0x80003830-0x80003BE4, after the Bowser and DK caves). A hook at
@@ -46,6 +47,8 @@ STAR_TRAP_RARITY = 0x44  # 'D'
 STAR_TRAP_ODDS = "average"
 STAR_TRAP_MIN_LIST = 5
 STAR_TRAP_TEST_WEIGHT = 100
+# Boards whose lists never get the orb: 13, Koopa's Tycoon Town, where Stars follow hotel ownership.
+STAR_TRAP_EXCLUDED_BOARDS = (13,)
 
 NAME_MESSAGE = 37  # bank 56 (CAPSULE_EX98) record
 DESC_MESSAGE = 59  # bank 55 (CAPSULE_EX99) record
@@ -338,11 +341,13 @@ def cave_ai():
 
 def cave_list():
     # Runs at the end of mbCapListRead, before the -1 terminator is written (r28 = entries
-    # copied so far, the list is at LIST_BUFFER). Appends the Star Trap entry with no price
+    # copied so far, r26 = the board number, the list is at LIST_BUFFER). Appends the Star Trap entry with no price
     # override (falls back to the capsuleData price); see STAR_TRAP_ODDS for its weights.
     buffer_high = LIST_BUFFER + 0x8000 >> 16
     buffer_low = LIST_BUFFER - (buffer_high << 16)
     items = [cmpwi(28, LIST_MAX_ENTRIES), cond("bge", "list_done")]
+    for board in STAR_TRAP_EXCLUDED_BOARDS:
+        items += [cmpwi(26, board), cond("beq", "list_done")]
     if STAR_TRAP_ODDS == "average":
         items += [cmpwi(28, STAR_TRAP_MIN_LIST), cond("blt", "list_done")]
     items += [lis(3, buffer_high), addi(3, 3, buffer_low)]

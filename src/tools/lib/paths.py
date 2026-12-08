@@ -13,11 +13,20 @@ MP7_ISO = ORIG.parent / "GP7P01.iso"    # the user's Mario Party 7 PAL disc (git
 MP7_ORIG = ORIG.parent / "GP7P01"       # its Dolphin extract (sys/, files/), used instead of the ISO if present
 MP5_ISO = ORIG.parent / "Mario Party 5 (Europe) (En,Fr,De,Es,It).iso"   # the user's Mario Party 5 PAL disc (GP5P01)
 MP5_ORIG = ORIG.parent / "GP5P01"       # its Dolphin extract, used instead of the ISO if present
+# the user's Dolphin extract of Mario Party 8 PAL (RM8P01); the WBFS is encrypted, so only this is read
+MP8_ORIG = ORIG.parent / "mp8-extracted" / "DATA"
 MPDS_ROM = ORIG.parent / "Mario Party DS (Europe) (En,Fr,De,Es,It) (Rev 1).nds"   # the user's Mario Party DS ROM (git-ignored)
 PINBALL_ORIG = ORIG.parent / "pinball"   # the user's pictures and music for Bowser's Pinball Machine (git-ignored)
 PINBALL_LOGO = PINBALL_ORIG / "logo.png"
 PINBALL_MUSIC = PINBALL_ORIG / "bowsers-pinball-track.m4a"
 PINBALL_SNAG_SPRITE = PINBALL_ORIG / "snag-bag-sprite.png"
+KOOPA_ORIG = ORIG.parent / "koopa"       # the user's pictures and music for Koopa's Tycoon Town (git-ignored)
+KOOPA_LOGO = KOOPA_ORIG / "logo.png"
+KOOPA_RENDER = KOOPA_ORIG / "render.png"
+KOOPA_CARD = KOOPA_ORIG / "card.png"
+KOOPA_CAR_ARRIVE = KOOPA_ORIG / "car_arrive.mp3"     # a car pulling up
+KOOPA_CAR_MOVING = KOOPA_ORIG / "car_moving.mp3"     # a car on the move
+KOOPA_MUSIC = MP8_ORIG / "files" / "sound" / "stream" / "MP8_MU107.brstm"      # Tycoon Town's theme
 MPDS_TEXTURES = ORIG.parent / "mpds_textures"   # optional hand/AI-upscaled MPDS textures, <texture name>.png (git-ignored)
 
 ASM_TEXT = BUILD / "asm" / "auto_03_800EF6C8_text.s"

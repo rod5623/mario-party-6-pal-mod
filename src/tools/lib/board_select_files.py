@@ -34,13 +34,17 @@ class BoardArt:
 def providers():
     """{board number: art provider} for every board whose art can be made on this machine: Pagoda Peak's needs the
     user's render (src/orig/pagoda_screens/, required), Bowser's Pinball Machine's the converted model's preview
-    (tools.mpds.board_art). A board left out gets the placeholder."""
+    (tools.mpds.board_art), Koopa's Tycoon Town's the user's pictures (tools.koopa.board_art). A board left out gets the
+    placeholder."""
+    from tools.koopa import board_art as koopa
     from tools.mpds import board_art as pinball
     from tools.pagoda import board_art as pagoda
 
     found = {11: pagoda.art}            # always: its missing render is an error, as before
     if pinball.available():
         found[12] = pinball.art
+    if koopa.available():
+        found[13] = koopa.art
     return found
 
 

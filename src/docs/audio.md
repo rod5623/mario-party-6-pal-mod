@@ -13,6 +13,7 @@ Paths are relative to `src/`.
 | Quieter music | `music_volume` | `main.dol` | Stream master volume 127 → 100 (about −2 dB). Affects all streamed music, not sound effects. |
 | Pagoda Peak music | `pagoda_peak` | `sound/MP6_Str.pdt` | Track 111: Mario Party 7's track 12 copied unchanged from `MP7_Str.pdt` (same format) with `pdt.read_track` |
 | Bowser's Pinball Machine music | `pinball_identity` | `sound/MP6_Str.pdt` | Track 144, encoded from the user's recording and looped (`docs/bowsers-pinball.md` section 10) |
+| Tycoon Town car sounds | `koopa_car_sounds` | `sound/MP6_Str.pdt` | Tracks 146 (a car pulling up) and 147 (a car on the move, looped), from the user's recordings. Played on the jingles' stream channel (2), over the music: `src/REL/w09Dll/carsound.c` |
 | Close Call music | `closecall` | `sound/MP6_Str.pdt` | New track 110 appended from `tools/assets/closecall_music.wav` (32000 Hz, 16-bit stereo), at volume 127 with ×1.07 gain and a soft limiter |
 
 Play in English: some patches change only English text, but every audio change applies to all
@@ -162,6 +163,8 @@ Follow `apply_closecall_patch.py` (`write_music()`):
 
 The new track must be appended to the existing `MP6_Str.pdt`, not added as a new file: the game
 plays streams by track number from that one file.
+
+**Longer sound effects can be streams too.** Channel 2 (`HuAudJinglePlay`'s) plays a second track over the music, which costs no sound bank. `HuAudSStreamChanPlay` on a busy channel only starts the track later, from a process of its own, so stop the channel and wait for it first (`w09Dll/carsound.c`).
 
 ## Tools
 

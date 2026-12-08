@@ -10,6 +10,7 @@ borrows board 3's entry in every table indexed by board number, so no table move
     boardNo == 3 capsule events, CapColMdlIdGet (DOL); mdpartydll's reads (the board DLL table and the
     cursor reset after a game); mdpresultdll fn_1_56C, so the 6-entry result tables and the record
     writers see 3 and the save arrays stay in range (board 11's records count under Snowflake Lake).
+  * Boards after the second have no stub to take: their slot is an empty row high in the table (0xF0).
   * Overlay slot 0x70 (partyresultdll, a 156-byte stub nothing loads) is re-pointed to "dll/w07dll.rel", in the
     overlay table that apply_mg_capacity_patch.py moved to section 20.
   * HuAudDllSndGrpSet: `mr r28,r3` (0x800413D4) becomes `bl` to a lookup (sound_lookup) that maps overlay 0x70 to 0x7E
@@ -178,8 +179,8 @@ def write_derived(dol, address, size, build, what):
     start = dol_offset(dol, address)
     current = bytes(dol[start:start + size])
     prefixes = [extra_boards.BOARDS[:k] for k in range(len(extra_boards.BOARDS) + 1)]
-    earlier = {bytes(size)} | {build(boards).ljust(size, b"\0")
-                               for prefix in prefixes for boards in (prefix, extra_boards.without_content(prefix))}
+    earlier = {bytes(size)} | {build(extra_boards.without_content(prefix, kept)).ljust(size, b"\0")
+                               for prefix in prefixes for kept in range(1, max(len(prefix), 1) + 1)}
     blob = build(extra_boards.BOARDS)
     if len(blob) > size:
         raise RuntimeError(f"{what}: {len(blob)} bytes don't fit the {size} reserved at {address:#010x}")
@@ -234,7 +235,8 @@ def path_address(board):
 
 
 def point_overlay(dol, board):
-    """The board's overlay slot (an unused stub's path in the moved overlay table) now loads dll/<its REL>."""
+    """The board's overlay slot in the moved overlay table (an unused stub's path, or an empty row when the board has
+    no stub_path) now loads dll/<its REL>."""
     path = f"dll/{board.rel_name}".encode()
     at = path_address(board)
     assert len(path) < 0x20
@@ -243,7 +245,10 @@ def point_overlay(dol, board):
     entry = dol_offset(dol, OVERLAY_TABLE + 8 * board.overlay)
     pointer = struct.unpack_from(">I", dol, entry)[0]
     if pointer != at:
-        if dol_string(dol, pointer) != board.stub_path:
+        if not board.stub_path:
+            if bytes(dol[entry:entry + 8]) != bytes(8):
+                raise RuntimeError(f"Overlay {board.overlay:#x} is in use")
+        elif dol_string(dol, pointer) != board.stub_path:
             raise RuntimeError(f"Overlay {board.overlay:#x} is {dol_string(dol, pointer)!r}, not {board.stub_path!r}")
         struct.pack_into(">I", dol, entry, at)
 

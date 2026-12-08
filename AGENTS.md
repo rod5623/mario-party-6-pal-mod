@@ -29,6 +29,15 @@ Bowser's Pinball Machine (board 12, from Mario Party DS; `src/tools/mpds/`, `src
 [src/docs/bowsers-pinball.md](src/docs/bowsers-pinball.md) (status and open work:
 [plans/bowsers-pinball/README.md](plans/bowsers-pinball/README.md)).
 
+Koopa's Tycoon Town (board 13, from Mario Party 8; `src/tools/koopa/`, `src/src/REL/w09Dll/`; MP8 extract in
+`src/orig/mp8-extracted/DATA/`): playable. Hotels, DK / Bowser, the Bandit, the crane, the taxi, the Lucky drives,
+the secret streets' coins, its identity and night look have run in Dolphin; Koopa Darts is not ported yet.
+Reference: [src/docs/koopas-tycoon-town.md](src/docs/koopas-tycoon-town.md) (status and open work:
+[plans/koopas-tycoon-town/README.md](plans/koopas-tycoon-town/README.md)).
+
+Porting a board from another Mario Party (what the three ports taught, and what board 14 will need):
+[src/docs/adding-a-board.md](src/docs/adding-a-board.md) sections 5-7.
+
 Design notes: `boards/<board>/*.md` (board space numbers, layouts) and `plans/*/` (bonus stars,
 orbs, minigame pools, the Pagoda Peak and Bowser's Pinball ports).
 
