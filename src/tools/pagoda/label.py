@@ -186,6 +186,19 @@ def starts_with(blob, shorter):
     return len(theirs) > len(ours) and all(a.tobytes() == b.tobytes() for a, b in zip(ours, theirs))
 
 
+def with_bank(blob, bank, make):
+    """Label sprite `blob` with `make(its labels before bank)` as label `bank`: appended, or replaced when the sprite
+    already has that bank (a re-run), keeping the later boards' labels after it."""
+    sprite = read_sprite(blob)
+    check_layout(sprite)
+    if len(sprite["banks"]) < bank:
+        raise RuntimeError(f"label sprite has {len(sprite['banks'])} banks, expected {bank} "
+                           "(run the earlier boards' steps first)")
+    all_labels = labels(sprite)
+    all_labels[bank:bank + 1] = [make(all_labels[:bank])]
+    return build_sprite(sprite, all_labels)
+
+
 def label_sprite(vanilla_blob, language_file):
     """The vanilla 6-label sprite `vanilla_blob` with Pagoda Peak's label added as bank 6."""
     sprite = read_sprite(vanilla_blob)

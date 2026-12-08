@@ -21,13 +21,14 @@ def vanilla_dol(text=b"\0" * 8):
 
 
 def test_new_tables():
-    # board 12 without content of its own, to see what a board with none borrows
+    # boards 12 and 13 without content of their own, to see what a board with none borrows
     blob = pp.new_tables(vanilla_dol(), extra_boards.without_content(extra_boards.BOARDS))
-    music = [struct.unpack_from(">4i", blob, 16 * i) for i in range(14)]
+    music = [struct.unpack_from(">4i", blob, 16 * i) for i in range(15)]
     assert music[10] == (10, 23, 24, 1)
     assert music[11] == (11, pp.TRACK, pp.TRACK, 1)
     assert music[12] == (12, 16, 17, 1)             # no music of its own yet: the alias board's (board 3: 13+3, 14+3)
-    assert music[13][0] == -1
+    assert music[13] == (13, 16, 17, 1)
+    assert music[14][0] == -1
     pause = struct.unpack_from(">32I", blob, pp.NEW_PAUSE - pp.TABLES_BASE)
     telop = struct.unpack_from(">48I", blob, pp.NEW_TELOP - pp.TABLES_BASE)
     welcome = struct.unpack_from(">32I", blob, pp.NEW_WELCOME - pp.TABLES_BASE)
@@ -67,7 +68,7 @@ def test_tables_fit_in_section_21():
     assert pp.TABLES_BASE == clone.BOARD_TABLES
     assert pp.TABLES_END <= clone.BOARD_END
     assert pp.NEW_MUSIC < pp.NEW_PAUSE < pp.NEW_TELOP < pp.NEW_WELCOME < pp.TABLES_END
-    assert sum(len(sites) for _, sites in pp.REFERENCES.values()) == 20
+    assert sum(len(sites) for _, sites in pp.REFERENCES.values()) == 19
     assert set(pp.OWN_READS) <= {r.name for r in pp.BOARD_NO_READS}
 
 

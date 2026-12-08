@@ -656,6 +656,20 @@ def is_orb_list(payload):
     return len(payload) % ORB_ROW == 0 and len(payload) >= ORB_ROW and payload[-ORB_ROW] == 0xFF
 
 
+def is_orb_list_entry(entry):
+    """True for a capsule.bin entry (trap.capsule_entries) that holds an orb list file."""
+    return is_orb_list(mpdata.read_file(trap.pack_capsule([entry]), [8], 0))
+
+
+def without_removed_orbs(source):
+    """Orb list file `source` without the rows of REMOVED_ORBS: what a later board's own list starts from."""
+    rows = [source[i:i + ORB_ROW] for i in range(0, len(source), ORB_ROW)]
+    kept = [row for row in rows if row[0] not in REMOVED_ORBS]
+    if len(kept) != len(rows) - len(REMOVED_ORBS) or not is_orb_list(source):
+        raise RuntimeError("Snowflake Lake's orb list isn't the one this patch was written against")
+    return b"".join(kept)
+
+
 def mp7_cannon_model():
     model = spaces.mp7_file(MP7_CAPSULE, MP7_CANNON_MODEL)
     if not model.startswith(b"HSFV037"):

@@ -47,6 +47,21 @@ def test_add_bank_refuses_wrong_size_and_two_banks():
         art.add_bank(two, Image.new("RGBA", (8, 4)))
 
 
+def test_add_bank_takes_a_wider_bank_one():
+    out = art.add_bank(sprite(8, 4, (255, 0, 0, 255)), Image.new("RGBA", (16, 4), (0, 0, 255, 255)))
+    w, h, _, _ = art.bitmap(out)
+    assert (w, h) == (16, 8)
+    image = art.image(out)
+    assert image.getpixel((7, 0))[:3] == (255, 0, 0) and image.getpixel((8, 0))[3] == 0
+    assert image.getpixel((15, 7))[:3] == (0, 0, 255)
+    pat_o = struct.unpack_from(art.HEADER, out, 0)[5]
+    pats = [struct.unpack_from(art.PAT, out, pat_o + 16 * i) for i in range(2)]
+    layers = [struct.unpack_from(art.LAYER, out, pat[6]) for pat in pats]
+    assert (pats[0][1], pats[0][3], layers[0][5]) == (4, 8, 8)
+    assert (pats[1][1], pats[1][3], layers[1][5]) == (8, 16, 16)
+    assert layers[1][9:] == (0, 0, 16, 0, 16, 4, 0, 4)
+
+
 def test_replace_image_keeps_the_header():
     blob = sprite(8, 4, (0, 0, 0, 255))
     out = art.replace_image(blob, Image.new("RGBA", (8, 4), (0, 255, 0, 255)))

@@ -28,7 +28,7 @@ Then copy the results into the game folder (see [Deploying](#deploying-to-the-ga
 | `--from NAME` | Start at step `NAME` (use this to resume after a failure). |
 | `--only NAME ...` | Run just these steps, always in the table order, whatever order you type them in. |
 | `--ninja` | First rebuild `build\GP6P01\main.dol` from the asm listings, then patch. The patches also edit those asm listings, so this is not a pristine DOL. |
-| `--test-aids` | Also run `battle_always`, `duel_test_aid` and `closecall_always` (testing helpers, off by default). |
+| `--test-aids` | Also run `battle_always`, `duel_test_aid`, `closecall_always` and `koopa_coins` (testing helpers, off by default). |
 
 A step is the script `patches/apply_<NAME>_patch.py`. If a step fails, the run stops and prints the
 `--from` command to resume.
@@ -120,6 +120,12 @@ Steps with nothing in either column can be applied on their own.
 | `pinball_friend` | `pinball_archive` | — | Board 12's special spaces: hooks that keep its flagged DK/Bowser space Bowser by day (section 19, so after `pagoda_board`), and its Friend spaces: an amber two-figure picture in `bmasu.bin` (copy `files/data/bmasu.bin` to `root/data/`), a draw hook in DOL section 21, and message bank 0x4C. The event and the Friend/Duel day-night swap are in `pinball_archive`'s REL. |
 | `pinball_identity` | `pagoda_peak`, `pagoda_board`, `mp7_minigames` | — | Board 12's logo, name card, welcome line, results label, orb list and music. The table rows that point at them are written by `pagoda_peak` and `pagoda_board` from the registry, so without this step board 12 points at entries that don't exist. Needs the full port batches (track 144 and `board*.bin` file 192 follow theirs). Reads `src/orig/pinball/` (`logo.png`, `bowsers-pinball-track.m4a`) and needs ffmpeg on the PATH and `VGAudioCli.exe`. Copy `files/data/capsule.bin`, `board*.bin`, `mdpresult.bin`, `files/mess/messdata*.bin` and `files/sound/MP6_Str.pdt` with the DOL. |
 | `pinball_snagbag` | `pinball_identity`, `pinball_friend` | - | The Snag Bag orb. Its event is in `pinball_archive`'s REL and its text in `pinball_friend`'s bank. Reads `src/orig/pinball/snag-bag-sprite.png`. Copy the DOL, `files/data/capsule.bin`, `files/dll/w08dll.rel` and `files/mess/messdata*.bin`. |
+| `koopa_board` | `pagoda_board`, `party_pages` | `koopa_archive` | Board 13 (Koopa's Tycoon Town) on page 2 slot 2: the select description (bank 2 record 17) and `mdparty.bin` for all boards, with art from the user's render and MP8 logo (`src/orig/koopa/`, `tools/koopa/`). Its overlay (`0xF0`, an empty slot), sound group, REL copy and table rows come from the registry row through `clone_board`, `pagoda_peak` and `pagoda_board`. |
+| `koopa_archive` | `koopa_board`, `pinball_archive`, `pinball_friend` | - | Board 13's archives `files/data/w09.bin` (read at board setup) and `w09p.bin` (read in play), MP8 models with textures compressed to CMPR by `lib/hsf_textures.py` (copy both to `root/data/` with the DOL, which panics at start-up without them), MP8's board text as message bank 0x4D (after `pinball_friend`'s 0x4C) and the C board REL (`src/REL/w09Dll/`, with the taxi drives' waypoints from MP8's `w05dll`) over `clone_board`'s `w09dll.rel`. Data dirs after board 12's. `w09p.bin` also carries MP6's DK (`donkey.bin`, `donkeymot.bin`) and Bowser (`capsulechar1.bin`) for the cab scenes. Reads the MP8 extract; needs `build/GP6P01/main.elf` and the Close Call toolchain (no ninja). |
+| `koopa_hooks` | `clone_board`, `mgtable_move`, `pinball_friend` | — | Board 13's DOL hooks: adds section 22 in text slot 6 (the last, `0x803039A0`-`0x80303AA0`) and raises the arena clamp; the DK / Bowser landing goes to the hook word `koopa_archive`'s REL sets (`dkbowser.c`), so board 13 runs MP8's DK and Bowser in place of MP6's. Also the Lucky spaces' picture (`bmasu.bin` cell 11, over `pinball_friend`'s file, with a draw hook on the word the same REL sets). Copy the DOL and `files/data/bmasu.bin`. |
+| `koopa_identity` | `koopa_board`, `pagoda_peak`, `pagoda_board`, `mp7_minigames`, `pinball_identity` | `pinball_snagbag` (capsule entry 90) | Board 13's pause logo / name card, welcome line, results label, orb list and music. Needs the user's pictures in `src/orig/koopa/`, the MP8 extract (its theme) and `VGAudioCli.exe`. |
+| `koopa_car_sounds` | `koopa_identity` | — | The two car sounds of board 13 (a car pulling up, a car on the move) as `MP6_Str.pdt` tracks 146 and 147, which `koopa_archive`'s REL plays. Needs the user's recordings in `src/orig/koopa/`, `ffmpeg` and `VGAudioCli.exe`. |
+| `orb_path_guard` | `pinball_friend` | — | All boards: a depth limit for the CPU's orb-throw path searches, which loop forever when the spaces within 5 steps hold a loop (board 12's spaces 2-11). Caves in section 19 after `pinball_friend`'s. Copy the DOL. |
 
 "Needs" is transitive. For example, `closecall` needs `lift_leapers_duel`, which needs
 `daft_rafts_duel`, and so on back to `mgtable_move`. Add the whole chain.
@@ -162,6 +168,12 @@ Group F, step by step:
 | `pinball_friend` | board 12 | `bmasu.bin` file 0 cell 10 (the Friend space picture), `MasuDraw` hook at `0x80175360` with its word and cave at `0x803037F0`-`0x80303820` (section 21), the always-Bowser hooks at `0x80175380` and `0x80176AEC` with their word and caves at `0x802FA300`-`0x802FA380` (section 19), message bank 0x4C (partner choice, payout and the events' text, English in all files) |
 | `pinball_identity` | board 12 | `board*.bin` file 192 (logo), bank 0x2C record 20, bank 7 of `mdpresult.bin` files 89-93, `capsule.bin` entry 89 (orb list), `MP6_Str.pdt` track 144 |
 | `pinball_snagbag` | board 12 | Orb 9's data and event rows; hook words and stubs at `0x802FA200`-`0x802FA2C0` (section 19); calls at `0x801BFF84`, `0x801C9D04`, `0x801CA068`; `capsule.bin` entry 89 (board 12's orb list) and 90 (the bag model) |
+| `koopa_board` | board 13 | Select description (bank 2 record 17, English) and `mdparty.bin` files 261-263 (art from `src/orig/koopa/`; a 320-wide banner bank on slot 2's files `0x3C`-`0x40`) |
+| `koopa_archive` | board 13 | `files/data/w09.bin` (converted MP8 spaces, the map and what else is read at setup) and `w09p.bin` (hotels and what else is read in play), their data dirs (path strings in section 21 at `0x80303960` and `0x80303970`), message bank 0x4D (MP8 bank 24) and the C board REL `files/dll/w09dll.rel` (shops, investing in the hotels and their owners, levels and Stars, no Star space, a heap report) |
+| `koopa_hooks` | board 13 | Section 22 (text slot 6, `0x803039A0`-`0x80303AA0`): the landing hook word at `0x803039A0` and its cave; `mbev_MasuStop`'s DK / Bowser case at `0x80176AE0`; the Lucky hook word at `0x803039D0` and its cave, on `MasuDraw`'s `0x80175364`; `bmasu.bin` atlas cell 11; `test_aids/koopa_coins`'s word at `0x80303A90`. The rest of the section is free |
+| `koopa_identity` | board 13 (confirmed in Dolphin 2026-11-30) | `board*.bin` file 193 (logo), bank 0x2C record 21, bank 8 of `mdpresult.bin` files 89-93, `capsule.bin` entry 91 (orb list), `MP6_Str.pdt` track 145 |
+| `koopa_car_sounds` | board 13 | `MP6_Str.pdt` tracks 146 and 147 |
+| `orb_path_guard` | all | Entry hooks of `CapSelectMasuComListGet` (`0x801C7120`) and `CapSelectMasuComListGetRev` (`0x801C7474`) with depth caves at `0x802FA380`-`0x802FA3C0` (section 19); `CapSelectMasuCom`'s target-not-found branch at `0x801C6084` |
 
 Each script's docstring has the full details.
 
@@ -199,7 +211,7 @@ repository root):
 |---|---|
 | `src\build\GP6P01\main.dol` | `root\&&systemdata\Start.dol` |
 | `src\build\GP6P01\files\dll\*.rel` | `root\dll\` |
-| `src\build\GP6P01\files\data\*.bin` | `root\data\` (including the new `w07.bin`, `w08.bin`: the DOL panics without them) |
+| `src\build\GP6P01\files\data\*.bin` | `root\data\` (including the new `w07.bin`, `w08.bin`, `w09.bin`, `w09p.bin`: the DOL panics without them) |
 | `src\build\GP6P01\files\mess\messdata*.bin` | `root\mess\` |
 | `src\build\GP6P01\files\movie\*` | `root\movie\` (replaces existing files only, e.g. `dummy`) |
 | `src\build\GP6P01\files\sound\MP6_Str.pdt` | `root\sound\` (music, with Close Call's track) |
@@ -221,12 +233,13 @@ dol_offset`), so a script can't be run by its file path.
 | Folder | Contents |
 |---|---|
 | `apply_all.py` | Runs the patches in order (see above). |
-| `patches/` | One `apply_<step>_patch.py` per step. `patches/test_aids/` holds `battle_always`, `duel_test_aid` and `closecall_always`, which only run with `--test-aids`. |
+| `patches/` | One `apply_<step>_patch.py` per step. `patches/test_aids/` holds `battle_always`, `duel_test_aid`, `closecall_always` and `koopa_coins`, which only run with `--test-aids`. |
 | `lib/` | Shared code the patches build on. See the table below. |
 | `audio/` | Sound tools: `musyxextract.py` (by Nisto, included with credit), `patch_msm_bank.py` and `scale_msm_volume.py` (used by `sfx`), `msm_dump.py` (dump sound banks to DSP/WAV: `python -m tools.audio.msm_dump --bank 000C --wav`), `pdt.py` (append music to `MP6_Str.pdt`), `thp.py` (write THP movies). |
 | `mpds/` | Converters and drawn art for Bowser's Pinball Machine, from Mario Party DS (`docs/bowsers-pinball.md`). |
+| `koopa/` | Converters and drawn art for Koopa's Tycoon Town, from Mario Party 8 (`docs/koopas-tycoon-town.md`; reader `lib/mp8.py`). |
 | `closecall/` | Builds the Close Call REL from C without ninja: `build_closecall_rel.py`, `closecall_assets.py`, and `p01_names.py`, which ports US symbol names onto P01 addresses (`build/GP6P01/include/p01_names.h`) and lists the P01 data directory numbers (`P01_DATA_*`). The US `DATA_*` values are wrong for Europe. |
-| `scripts/` | Stand-alone helpers: `masu_dump.py` (dump a board's space table: `python -m tools.scripts.masu_dump w03`), `make_castaway_wheel_icons.py`, `board_tables_dump.py` (print the board-set tables and check them against vanilla), `build_iso.py` (rebuilds the ISO from `root/` with gclib, replacing GCR, and keeps new files: `python -m tools.scripts.build_iso`, base `src/orig/GP6P01.iso`, output `src/build/GP6P01-mod.iso`), `mp7_rel_coverage.py` (matches an MP7 REL's main.dol calls to MP6 functions: `python -m tools.scripts.mp7_rel_coverage w02dll`) and `mp7_rel_dis.py` (disassembles an MP7 REL function with those calls named: `python -m tools.scripts.mp7_rel_dis w02dll 0x100c4`; `--high 0x14` finds message ids) and `mp7_data_map.py` (suggests the MP6 address of an MP7 data address from the engine code that uses it: `python -m tools.scripts.mp7_data_map 0x802adaf0`), `mpds_dump.py` and `mpds_model.py` (look inside the Mario Party DS ROM and preview its models), `hsf_preview.py` (render an HSF file), `msm_match.py` (compares another game's sound ids with MP6's by sample) and `gx_replay.py` (runs a GX SDK function from the MP5 DOL and from MP6's in Unicorn and compares the FIFO writes and GX state: `python -m tools.scripts.gx_replay`; needs `pip install unicorn`). |
+| `scripts/` | Stand-alone helpers: `masu_dump.py` (dump a board's space table: `python -m tools.scripts.masu_dump w03`), `make_castaway_wheel_icons.py`, `board_tables_dump.py` (print the board-set tables and check them against vanilla), `build_iso.py` (rebuilds the ISO from `root/` with gclib, replacing GCR, and keeps new files: `python -m tools.scripts.build_iso`, base `src/orig/GP6P01.iso`, output `src/build/GP6P01-mod.iso`), `mp7_rel_coverage.py` (matches an MP7 REL's main.dol calls to MP6 functions: `python -m tools.scripts.mp7_rel_coverage w02dll`) and `mp7_rel_dis.py` (disassembles an MP7 REL function with those calls named: `python -m tools.scripts.mp7_rel_dis w02dll 0x100c4`; `--high 0x14` finds message ids) and `mp7_data_map.py` (suggests the MP6 address of an MP7 data address from the engine code that uses it: `python -m tools.scripts.mp7_data_map 0x802adaf0`), `mpds_dump.py` and `mpds_model.py` (look inside the Mario Party DS ROM and preview its models), `hsf_preview.py` (render an HSF file), `msm_match.py` (compares another game's sound ids with MP6's by sample), `mp8_dump.py` and `mp8_rel_dis.py` (look inside the Mario Party 8 extract and disassemble its board RELs; see `docs/koopas-tycoon-town.md`) and `gx_replay.py` (runs a GX SDK function from the MP5 DOL and from MP6's in Unicorn and compares the FIFO writes and GX state: `python -m tools.scripts.gx_replay`; needs `pip install unicorn`). |
 | `assets/` | Art, models, music and the replacement sound clips (`assets/sfx/<bank>/*.dsp`) used by the patches. See `assets/NOTICE.md`. |
 | `bin/` | Put `ninja.exe`, `dtk-windows-x86_64.exe` and `VGAudioCli.exe` here, plus `vgmstream/` for audio work. Not tracked. |
 | `excluded_minigames.txt` | The list read by `minigame_exclusion`. |
@@ -250,6 +263,7 @@ dol_offset`), so a script can't be run by its file path.
 | `board_select_files.py` | The one writer of the board select's `mdparty.bin`, for all extra boards. |
 | `mpds.py` | The Mario Party DS ROM: files, LZ, table archives, space tables. |
 | `hsf_write.py` | Writes static HSF models. |
+| `hsf_textures.py`, `hsf_trim.py` | Shrink MP8 models for the model heap: textures to CMPR and halved; far-off meshes of a map dropped, repeated texture coordinates and colours merged. |
 | `mpdata.py` | `data/*.bin` archives and sprites (ANM/CMPR). |
 | `battle_port.py` | The recipe for porting 4P minigames into the Battle pool. |
 | `battle_thumbnails.py`, `hsf_build.py` | Battle roulette thumbnails; small HSF models. |

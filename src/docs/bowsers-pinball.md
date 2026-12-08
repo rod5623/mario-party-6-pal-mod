@@ -378,7 +378,9 @@ rises into it and it flies off; then it drops in front of the user, the item ris
 - Rivals are chosen from a window of names; those without orbs aren't offered, and a team mate is not a rival (assumed).
   With no rival holding an orb, the use is refused and the bag kept (a hook on `mbCapUse`'s call of `CapUse`).
 - CPUs use it only when a rival holds an orb and pick the one with the most. The CPU orb table is full, so the two
-  `mbCapComChanceGet` calls are hooked for orb 9 instead.
+  `mbCapComChanceGet` calls are hooked for orb 9 instead. "Can't use" is **-1, not 0**: `cpu_landing` raises a use
+  chance of 0 to 1, so a 0 made the CPU pick the bag, be refused and pick it again forever (fixed 2026-11-29, not yet
+  confirmed in game). Any new orb that can be refused needs the same.
 - Four hook words in DOL section 19 are set by this board's REL and cleared on exit, so the orb does nothing elsewhere.
 - The text says "Orb", not the DS's "item". No sounds or sparkles; the rival's reaction is a jump and a sulk.
 - Timings, bag size and heights were read off video by eye.

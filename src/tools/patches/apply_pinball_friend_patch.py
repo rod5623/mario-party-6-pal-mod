@@ -43,6 +43,7 @@ SITE = 0x80175360                   # MasuDraw: lha r29, 0(r3), the party atlas 
 LHA_R29 = 0xABA30000
 KIND_HATENA = 3
 FRIEND_CELL = 10
+LATER_CELLS = (11,)                 # koopa_hooks' Lucky space
 
 
 def cave_words():
@@ -237,7 +238,13 @@ def write_atlas():
     patched = friend_atlas(original)
     out = DATA_OUT / ATLAS
     data, offsets = mpdata.read_archive(out if out.exists() else DATA_ORIG / ATLAS)
-    if bytes(mpdata.read_file(data, offsets, ATLAS_FILE)) not in (original, patched):
+    current = bytearray(mpdata.read_file(data, offsets, ATLAS_FILE))
+    for cell in LATER_CELLS:                    # painted over this step's file by later steps, and again on a rerun
+        starts, length = cell_bytes(cell)
+        for start in starts:
+            at = DATA_OFFSET + start
+            current[at:at + length] = original[at:at + length]
+    if bytes(current) not in (original, patched):
         raise RuntimeError(f"{out}: file {ATLAS_FILE} is neither vanilla nor this step's")
     data, _ = mpdata.replace_file(data, offsets, ATLAS_FILE, patched)
     DATA_OUT.mkdir(parents=True, exist_ok=True)

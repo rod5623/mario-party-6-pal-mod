@@ -85,6 +85,8 @@ EXTRA_BOARDS = (
                disc_night=MDPARTY_FILES + 3),    # Pagoda Peak (apply_pagoda_board_patch.py)
     ExtraBoard(board_no=12, overlay=0x79, icon=MDPARTY_FILES + 4, disc_day=MDPARTY_FILES + 5,
                disc_night=MDPARTY_FILES + 6),    # Bowser's Pinball Machine (apply_pinball_board_patch.py)
+    ExtraBoard(board_no=13, overlay=0xF0, icon=MDPARTY_FILES + 7, disc_day=MDPARTY_FILES + 8,
+               disc_night=MDPARTY_FILES + 9),    # Koopa's Tycoon Town (apply_koopa_board_patch.py)
 )
 NEW_FILES = MDPARTY_FILES + 1 + 3 * len(EXTRA_BOARDS)
 DESC_FIRST = 15                 # bank 2 record of extra board 0's description (0x20009 + 6)

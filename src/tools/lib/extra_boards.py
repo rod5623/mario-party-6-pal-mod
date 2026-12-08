@@ -5,17 +5,18 @@ aliased to Snowflake Lake's (board 3) wherever the game indexes a fixed-size tab
 One row here says which REL, which overlay and which entry in each per-board table a board uses, so adding a
 board is a new row plus its content, not a new copy of each script. docs/adding-a-board.md has the procedure.
 
-Board 12's data dir is allocated by apply_pinball_archive_patch.py after the minigame ports', so it stays None here.
-Its music track and logo file also follow the ports' (tracks 112-143, their Battle thumbnails in board*.bin files
-190-191), so apply_pinball_identity_patch.py needs the full port batches; if a batch grows, these two move with it.
+The data dirs of boards 12 and 13 are allocated by their archive steps after the minigame ports', so they stay None here.
+Their music tracks and logo files also follow the ports' (tracks 112-143, their Battle thumbnails in board*.bin files
+190-191), so the *_identity patches need the full port batches; if a batch grows, these numbers move with it.
 
 A number of None means "none of its own yet": the board borrows its alias board's entry (Snowflake Lake's music,
 logo, welcome line, orb list and results label) until its content step gives it one. data_dir None means the
 dir number isn't fixed (a copy of the alias board's REL uses that board's archives until a step installs its own).
 
 Overlay numbers are fixed here, not allocated after the minigame ports: the board select's DLL table is built
-into mdpartydll by party_pages, which runs before the ports exist. The free stub slots are 0x70 (Pagoda Peak) and
-0x79 (Bowser's Pinball Machine); a third board needs another overlay slot that the ports leave alone.
+into mdpartydll by party_pages, which runs before the ports exist. The two stub slots are 0x70 (Pagoda Peak) and
+0x79 (Bowser's Pinball Machine). Later boards take empty slots (stub_path "") high in the 256-slot table: Koopa's
+Tycoon Town has 0xF0. The minigame ports grow upward from 131 (tests/test_extra_boards.py checks they stay below).
 Pagoda Peak's numbers never change.
 
 apply_party_pages_patch.EXTRA_BOARDS is the board select's own table (art files per board) and must name the
@@ -41,7 +42,7 @@ class Board:
     welcome_record: int | None  # bank 0x2C record: the opening welcome line
     orb_file: int | None        # capsule.bin entry of its orb list
     label_bank: int | None      # bank of mdpresult.bin's label sprite with its name
-    stub_path: str = ""         # the dll path of the unused stub overlay its slot starts as
+    stub_path: str = ""         # the dll path of the unused stub overlay its slot starts as; "": an empty slot
     alias: int = 3              # board whose table entries it borrows (Snowflake Lake)
     donor_overlay: int = 0x7E   # overlay whose sound group it plays (w04dll)
 
@@ -61,23 +62,25 @@ BOARDS = (
     Board(12, "Bowser's Pinball Machine", "w08dll.rel", "w08Dll", "w08dll", overlay=0x79, data_dir=None,
           music_track=144, logo_file=192, welcome_record=20, orb_file=89, label_bank=7,
           stub_path="dll/storyresultdll.rel"),
+    Board(13, "Koopa's Tycoon Town", "w09dll.rel", "w09Dll", "w09dll", overlay=0xF0, data_dir=None, music_track=145,
+          logo_file=193, welcome_record=21, orb_file=91, label_bank=8),
 )
 
 # The first free number of each per-board series after the rows above (grep before using; tests/test_extra_boards.py
 # checks the series stay in step with BOARDS).
-NEXT_LOGO_FILE = 193            # board*.bin
-NEXT_WELCOME_RECORD = 21        # bank 0x2C
-NEXT_LABEL_BANK = 8             # mdpresult.bin label sprites
-NEXT_ORB_FILE = 91              # capsule.bin (Pagoda uses 87 and 88, Bowser's Pinball Machine 89 and 90)
+NEXT_LOGO_FILE = 194            # board*.bin
+NEXT_WELCOME_RECORD = 22        # bank 0x2C
+NEXT_LABEL_BANK = 9             # mdpresult.bin label sprites
+NEXT_ORB_FILE = 92              # capsule.bin (Pagoda uses 87 and 88, Pinball 89 and 90, Tycoon Town 91)
 NEXT_MOTION_FILE = 130          # <char>mot.bin (Pagoda uses 126-129)
-NEXT_MESSAGE_BANK = 0x4D        # messdata*.bin (Pagoda uses 0x4B, Bowser's Pinball Machine 0x4C)
+NEXT_MESSAGE_BANK = 0x4E        # messdata*.bin (Pagoda 0x4B, Bowser's Pinball Machine 0x4C, Tycoon Town 0x4D)
 
 
-def without_content(boards):
-    """`boards` as they were before the boards after the first had content of their own: what an earlier build wrote
-    into the tables made from the registry (apply_clone_board_patch.write_derived)."""
-    return boards[:1] + tuple(replace(b, music_track=None, logo_file=None, welcome_record=None, orb_file=None,
-                                      label_bank=None) for b in boards[1:])
+def without_content(boards, kept=1):
+    """`boards` as they were before the boards after the first `kept` had content of their own: what an earlier build
+    wrote into the tables made from the registry (apply_clone_board_patch.write_derived)."""
+    return boards[:kept] + tuple(replace(b, music_track=None, logo_file=None, welcome_record=None, orb_file=None,
+                                         label_bank=None) for b in boards[kept:])
 
 
 def board(board_no):
@@ -102,3 +105,4 @@ def is_data_path(pointer):
 
 PAGODA_PEAK = BOARDS[0]
 BOWSERS_PINBALL = BOARDS[1]
+KOOPAS_TYCOON_TOWN = BOARDS[2]

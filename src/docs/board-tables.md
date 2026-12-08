@@ -46,7 +46,8 @@ All addresses are PAL. Function names in brackets are US (E01) decomp names for 
   - Two slots are 156-byte stub RELs that nothing loads (no `li 0x70`/`0x79` call and no
     table row): `0x70` partyresultdll and `0x79` storyresultdll. Re-pointing one slot's path
     string gives a board overlay without moving the table. (jbtestdll, slot 5, is already Close
-    Call.)
+    Call.) Both stubs are taken (boards 11 and 12); board 13 fills the empty row `0xF0` of the moved
+    256-slot table.
 - **Data dirs** `0x8021BEF0`: 261 entries of `{char *path, -1}`, then a terminator.
   - `HuDataInit` counts them at start-up and calls `OSPanic` if a listed file is missing.
   - The board archives are dirs 227–241 (w01 227, w01n 228 … w11 241).
@@ -174,7 +175,8 @@ table is one example).
 ## This mod's own assumptions
 
 - `apply_whomp_rich_patch.py` gates on boardNo 2 (Faire Square).
-- Star Trap appends itself to any orb list with at least 5 entries, so a new board's list gets it.
+- Star Trap appends itself to any orb list with at least 5 entries, so a new board's list gets it, unless the board is
+  in `STAR_TRAP_EXCLUDED_BOARDS` (`apply_star_trap_orb_patch`; board 13 is).
 - Everything else the mod does is scoped by the board's own REL, archive or message bank.
 
 ## Room in the DOL
@@ -235,4 +237,8 @@ board 11 runs its own C board REL. To add another board after Pagoda Peak, follo
 [adding-a-board.md](adding-a-board.md).
 
 Open question: whether anything indexes by overlay number with a table sized `DLL_MAX`. Slots 0x70 and
-0x79 avoid that; a board on a new overlay number past the table would not.
+0x79 avoid that; a board on a new overlay number past the table would not. Board 13 (overlay `0xF0`) is the
+first to find out. What is known: the decompiled DLL loader has no such table (`omDLLinfoTbl` has 20 entries,
+one per loaded module), `omDLLStart` takes an s16, and the minigame ports run in overlays 131-170. Of the
+tables above, the sound group is handled by `clone_board`'s lookup, footsteps have a default, and `0xF0` is
+outside the win voice range. Not yet tested in game.

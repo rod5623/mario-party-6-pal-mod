@@ -16,6 +16,12 @@ FIFO-*/
 *.dff
 *.raw
 
+# Gameplay recordings and audio kept beside the repository for reference (captures of other games and of this mod)
+/*.mp4
+/*.mp3
+/*.mkv
+/*.wav
+
 # Disc images
 *.nds
 *.iso

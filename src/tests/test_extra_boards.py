@@ -1,5 +1,13 @@
 """tools.lib.extra_boards: the registry's invariants, and that the scripts sized from it agree."""
+import struct
+from unittest import mock
+
+import pytest
+
 from tools.lib import extra_boards as eb
+from tools.lib import minigame_port, minigames
+from tools.mp5port import games as mp5_games
+from tools.mp7port import games as mp7_games
 from tools.patches import apply_clone_board_patch as clone
 from tools.patches import apply_pagoda_board_patch as board
 from tools.patches import apply_pagoda_peak_patch as peak
@@ -63,10 +71,12 @@ def test_bowsers_pinball_machine_has_its_own_numbers():
 
 
 def test_without_content_strips_only_the_later_boards():
-    first, second = eb.without_content(eb.BOARDS)
+    first, *later = eb.without_content(eb.BOARDS)
     assert first == eb.PAGODA_PEAK
-    assert (second.music_track, second.logo_file, second.welcome_record, second.orb_file, second.label_bank) == (None,) * 5
-    assert second.overlay == eb.BOWSERS_PINBALL.overlay
+    for stripped, board_row in zip(later, eb.BOARDS[1:]):
+        assert (stripped.music_track, stripped.logo_file, stripped.welcome_record, stripped.orb_file,
+                stripped.label_bank) == (None,) * 5
+        assert stripped.overlay == board_row.overlay
 
 
 def test_derived_tables_from_before_a_boards_content_are_accepted():
@@ -74,7 +84,54 @@ def test_derived_tables_from_before_a_boards_content_are_accepted():
     assert board.label_stub(earlier) != board.label_stub()
 
 
-def test_every_board_has_a_path_string_slot_and_overlay_stub():
-    assert all(b.overlay and b.stub_path for b in eb.BOARDS)
+@pytest.mark.parametrize("kept", [1, 2, 3])
+def test_write_derived_accepts_any_number_of_boards_with_content(kept):
+    def build(boards):
+        return bytes(b.label_bank or 0 for b in boards)
+
+    dol = bytearray(build(eb.without_content(eb.BOARDS, kept)).ljust(8, b"\0"))
+    with mock.patch.object(clone, "dol_offset", lambda *_: 0):
+        clone.write_derived(dol, 0, 8, build, "test table")
+        assert bytes(dol) == build(eb.BOARDS).ljust(8, b"\0")
+        dol[0] = 99
+        with pytest.raises(RuntimeError, match="unexpected"):
+            clone.write_derived(dol, 0, 8, build, "test table")
+
+
+def test_koopas_tycoon_town_has_its_own_numbers():
+    b = eb.KOOPAS_TYCOON_TOWN
+    assert (b.music_track, b.logo_file, b.welcome_record, b.orb_file, b.label_bank) == (145, 193, 21, 91, 8)
+
+
+def test_every_board_has_a_path_string_slot_and_an_overlay():
+    assert all(b.overlay for b in eb.BOARDS)
+    assert all(b.stub_path for b in eb.BOARDS[:2])      # the two vanilla stubs; later boards take empty slots
     assert clone.BOARD_PATHS + 0x20 * len(eb.BOARDS) <= clone.BOARD_END
     assert peak.TABLES_END <= clone.BOARD_PATHS
+    assert all(eb.data_path_address(b.board_no) for b in eb.BOARDS[1:])
+
+
+def test_minigame_ports_stay_below_the_empty_slot_boards():
+    ports = len(mp7_games.GAMES) + len(mp5_games.GAMES)
+    last = minigame_port.FIRST_OVERLAY + ports + 1      # their rows and the terminator after them
+    assert all(b.overlay > last and b.overlay < minigames.OVERLAY_SLOTS for b in eb.BOARDS if not b.stub_path)
+
+
+def test_clone_board_fills_an_empty_overlay_slot_only():
+    town = eb.KOOPAS_TYCOON_TOWN
+    assert (town.board_no, town.overlay, town.stub_path) == (13, 0xF0, "")
+    dol = bytearray(0x100 + 8 * minigames.OVERLAY_SLOTS + 0x1000)
+    with mock.patch.object(clone, "dol_offset", lambda _, address: fake_offset(address)), \
+            mock.patch.object(clone, "write_in_section") as write:
+        clone.point_overlay(dol, town)
+        row = fake_offset(clone.OVERLAY_TABLE + 8 * town.overlay)
+        assert struct.unpack_from(">II", dol, row) == (clone.path_address(town), 0)
+        clone.point_overlay(dol, town)                  # a re-run changes nothing
+        struct.pack_into(">I", dol, row, 0x80001234)
+        with pytest.raises(RuntimeError, match="in use"):
+            clone.point_overlay(dol, town)
+        assert write.called
+
+
+def fake_offset(address):
+    return 0x100 + address - clone.OVERLAY_TABLE

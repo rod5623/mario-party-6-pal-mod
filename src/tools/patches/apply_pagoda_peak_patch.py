@@ -82,10 +82,14 @@ FIRST_VERSION = {MUSIC_TABLE: 0x802F9EC0, PAUSE_TABLE: 0x802F9F90, TELOP_TABLE: 
 REFERENCES = {
     MUSIC_TABLE: (NEW_MUSIC, [0x8016DC54, 0x8016DC7C, 0x8016DC98, 0x8016DCD0, 0x8016DCE8, 0x8016DD00, 0x8016DD1C,
                               0x8016F028, 0x8016F050, 0x8016F06C, 0x8016F0A4, 0x8016F0BC, 0x8016F0D4, 0x8016F0F0]),
-    PAUSE_TABLE: (NEW_PAUSE, [0x80191958, 0x80191F70]),
+    PAUSE_TABLE: (NEW_PAUSE, [0x80191958]),
     TELOP_TABLE: (NEW_TELOP, [0x8020326C, 0x802033E0, 0x802034F4]),
     WELCOME_TABLE: (NEW_WELCOME, [0x8018EE9C]),
 }
+# PauseMain's draw function (fn_80191F58) uses the vanilla table only as a base for the data after the logos (digit
+# positions +0x2C, language offsets +0x4C, day/night sprites +0x64), never for a logo. An earlier version moved it
+# too, which put the wrong numbers and sprites on the pause screen: it stays (or goes back) at the vanilla table.
+PAUSE_DATA_BASE = 0x80191F70
 assert TABLES_END <= clone.BOARD_END
 
 
@@ -138,6 +142,17 @@ def repoint(dol, lis_address, old, new):
         struct.pack_into(">I", dol, at, (word & 0xFFFF0000) | part(new))
 
 
+def restore_pause_data_base(dol):
+    """Point the lis/addi pair at PAUSE_DATA_BASE at the vanilla pause table, whichever copy it was moved to."""
+    for address, part in ((PAUSE_DATA_BASE, ha), (PAUSE_DATA_BASE + 4, lo)):
+        at = dol_offset(dol, address)
+        word = struct.unpack_from(">I", dol, at)[0]
+        known = {part(t) for t in (PAUSE_TABLE, NEW_PAUSE, FIRST_VERSION[PAUSE_TABLE])}
+        if (word & 0xFFFF) not in known:
+            raise RuntimeError(f"reference at {address:#010x}: {word:#010x} is none of the expected tables")
+        struct.pack_into(">I", dol, at, (word & 0xFFFF0000) | part(PAUSE_TABLE))
+
+
 def patch_dol():
     dol = bytearray(DOL.read_bytes())
     if struct.unpack_from(">I", dol, 0x48 + 4 * clone.BOARD_SECTION)[0] != clone.BOARD_BASE:
@@ -150,6 +165,7 @@ def patch_dol():
     for old, (new, sites) in REFERENCES.items():
         for site in sites:
             repoint(dol, site, old, new)
+    restore_pause_data_base(dol)
 
     for read in (r for r in BOARD_NO_READS if r.name in OWN_READS):
         bl = encode_branch(read.where, clone.stub_address(read.rd, read.rs), link=True)

@@ -119,9 +119,10 @@ def any_image(blob):
 
 
 def add_bank(blob, img):
-    """A one-bank, one-pattern, one-layer sprite (`blob`) with `img` (the bitmap's size) as bank 1: the bitmap
-    grows down by one image, pattern 1 / bank 1 copy pattern 0 / bank 0 pointing at it. Laid out as the
-    vanilla banner files are (header, patterns, layers, banks, frames, bitmap, data at a 32-byte boundary)."""
+    """A one-bank, one-pattern, one-layer sprite (`blob`) with `img` (the bitmap's height, at least its width) as
+    bank 1: the bitmap grows down by one image, pattern 1 / bank 1 copy pattern 0 / bank 0 pointing at it. A wider
+    `img` widens the bitmap (bank 0 keeps its size, at the left) and gives pattern 1 its size and centre. Laid out as
+    the vanilla banner files are (header, patterns, layers, banks, frames, bitmap, data at a 32-byte boundary)."""
     banks, pats, bmps, use, bank_o, pat_o, bmp_o = struct.unpack_from(HEADER, blob, 0)
     if (banks, pats, bmps) != (1, 1, 1):
         raise ValueError(f"expected 1 bank, 1 pattern, 1 bitmap; found {banks}, {pats}, {bmps}")
@@ -135,7 +136,8 @@ def add_bank(blob, img):
     frame = struct.unpack_from(FRAME, blob, bank[2])
     bmp = list(struct.unpack_from(BMP, blob, bmp_o))
     w, h, data_o, size = bitmap(blob)
-    if img.size != (w, h):
+    wide = img.width
+    if img.height != h or wide < w or wide % 4:         # RGB5A3 tiles are 4 pixels wide
         raise ValueError(f"image is {img.size}, the banner {w}x{h}")
     new_pat, new_layer = struct.calcsize(HEADER), struct.calcsize(HEADER) + 2 * struct.calcsize(PAT)
     new_bank = new_layer + 2 * struct.calcsize(LAYER)
@@ -145,14 +147,24 @@ def add_bank(blob, img):
     out = bytearray(new_data)
     struct.pack_into(HEADER, out, 0, 2, 2, 1, use, new_bank, new_pat, new_bmp)
     for i in range(2):
-        struct.pack_into(PAT, out, new_pat + 16 * i, *pat[:6], new_layer + 32 * i)
-        moved = list(layer)
+        shape, moved = list(pat[:6]), list(layer)
         moved[4] = layer[4] + h * i                     # startY
+        if i and wide != w:
+            shape[1], shape[3] = wide // 2, wide        # centerX, sizeX
+            moved[5] = wide                             # the layer's sizeX and its vertices' right edge
+            moved[9:] = (0, 0, wide, 0, wide, layer[6], 0, layer[6])
+        struct.pack_into(PAT, out, new_pat + 16 * i, *shape, new_layer + 32 * i)
         struct.pack_into(LAYER, out, new_layer + 32 * i, *moved)
         struct.pack_into(BANK, out, new_bank + 8 * i, *bank[:2], new_frame + 12 * i)
         struct.pack_into(FRAME, out, new_frame + 12 * i, i, *frame[1:])
-    pixels = blob[data_o:data_o + size] + mpdata.encode_rgb5a3(img)
-    bmp[4], bmp[5], bmp[6], bmp[7] = 2 * h, len(pixels), new_data, new_data
+    if wide == w:
+        pixels = blob[data_o:data_o + size] + mpdata.encode_rgb5a3(img)
+    else:
+        sheet = Image.new("RGBA", (wide, 2 * h), (0, 0, 0, 0))
+        sheet.paste(mpdata.decode_rgb5a3(blob[data_o:data_o + size], w, h), (0, 0))
+        sheet.paste(img.convert("RGBA"), (0, h))
+        pixels = mpdata.encode_rgb5a3(sheet)
+    bmp[3], bmp[4], bmp[5], bmp[6], bmp[7] = wide, 2 * h, len(pixels), new_data, new_data
     struct.pack_into(BMP, out, new_bmp, *bmp)
     return bytes(out) + pixels
 
